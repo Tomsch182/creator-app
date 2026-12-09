@@ -11,14 +11,23 @@ from .transcribe import Segment, Word
 
 
 def probe(video: Path) -> tuple[int, int, float]:
+    """Display width, height (rotation applied, e.g. upright phone video) and duration."""
     out = subprocess.run(
-        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration",
+        ["ffprobe", "-v", "error", "-select_streams", "v:0",
+         "-show_entries", "stream=width,height:stream_tags=rotate:stream_side_data=rotation:format=duration",
          "-of", "json", str(video)],
         check=True, capture_output=True, text=True,
     ).stdout
     d = json.loads(out)
     s = d["streams"][0]
-    return int(s["width"]), int(s["height"]), float(d["format"]["duration"])
+    w, h = int(s["width"]), int(s["height"])
+    rot = s.get("tags", {}).get("rotate")
+    for sd in s.get("side_data_list", []):
+        if "rotation" in sd:
+            rot = sd["rotation"]
+    if rot is not None and abs(int(float(rot))) % 180 == 90:
+        w, h = h, w
+    return w, h, float(d["format"]["duration"])
 
 
 def face_center_x(video: Path, start: float, end: float, width: int) -> float:
@@ -122,6 +131,8 @@ def keep_intervals(segments: list[Segment], drop_ids: set[int], duration: float,
     merged: list[tuple[float, float]] = []
     for a, b in sorted(spans):
         a, b = max(a - pad_before, 0), min(b + pad_after, duration)
+        if b <= a:  # speech past the end of the file
+            continue
         if merged and a - merged[-1][1] <= max_gap:
             merged[-1] = (merged[-1][0], max(b, merged[-1][1]))
         else:
