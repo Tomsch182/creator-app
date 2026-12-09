@@ -41,8 +41,9 @@ SCHEMA = {
                     "caption": {"type": "string"},
                     "description": {"type": "string"},
                     "hashtags": {"type": "array", "items": {"type": "string"}},
+                    "mood": {"type": "string", "enum": ["upbeat", "chill", "energetic", "funny", "calm", "dramatic"]},
                 },
-                "required": ["id", "title", "caption", "description", "hashtags"],
+                "required": ["id", "title", "caption", "description", "hashtags", "mood"],
                 "additionalProperties": False,
             },
         },
@@ -63,6 +64,7 @@ For each video write, {language}:
 - caption: for Instagram Reels, TikTok and Facebook. 1-2 short sentences (under 220 characters) that hook the viewer and match what the clip actually says. No hashtags in it.
 - description: for YouTube. For a Short: 1-2 sentences. For a long-form video: 2-4 short paragraphs; the first 150 characters must say what the viewer gets. No hashtags in it, no invented links, chapters or timestamps.
 - hashtags: 3-5 tags without the # sign, no spaces. Specific to the topic, one broader one is fine, no generic filler like fyp/viral. Use the creator's usual language.
+- mood: the background music that suits the video best, judged from the pictures and the talk: upbeat (happy, bright, feel-good), chill (relaxed talk, vlog, lifestyle), energetic (sport, action, fast-paced, hype), funny (playful, silly, comedy), calm (quiet, warm, reflective, nature) or dramatic (tense, suspense, serious, big reveal).
 
 Write in the creator's own voice (first person), not as a marketer. All text uses one language and its normal script; no words from other languages unless they are names.
 {voice}
@@ -347,6 +349,8 @@ def add_copy(drafts: list[dict], job_dir: Path, prefs: dict | None = None, use_c
         d["description"] = (w.get("description") or "").strip()
         d["hashtags"] = " ".join(tag_list(always + tag_list(w.get("hashtags") or []))[:8])
         d["copy_source"] = "claude" if d["id"] in written else "transcript"
+        if w.get("mood"):
+            d["mood"] = w["mood"]
     return {"source": source, "note": note}
 
 

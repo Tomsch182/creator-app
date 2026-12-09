@@ -48,7 +48,10 @@ class Options:
     make_shorts: bool = True
     make_longform: bool = True
     combine: bool = True        # several videos: also make a highlight reel from all of them
-    music: bool = False         # put the music track (Settings) under clips without talking
+    music: bool = False         # background music (the app adds it after cutting, see autocut/music.py)
+    music_where: str = "all"    # all = under every video (ducked under talking) | silent = only clips without talking
+    music_source: str = "auto"  # auto = built-in library, matched to each clip's mood | mine = the track in Settings
+    music_level: str = "medium"  # low | medium | high: how loud the music sits under talking
     cap_style: str = "bold"     # bold | karaoke | clean | minimal
     cap_pos: str = "lower"      # lower | middle | top
     cap_words: int = 3          # words on screen at once
@@ -433,7 +436,7 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
         return {
             "id": f"s{i}", "kind": "Short", "file": fname, "seconds": round(clip.seconds, 1),
             "start": round(clip.start, 2), "end": round(clip.end, 2), "source": src.name,
-            "source_index": sources.index(src),
+            "source_index": sources.index(src), "speech": bool(src.speech),
             "title": clip.title, "caption": clip.hook, "reason": clip.reason, "picker": src.plan_source,
             "score": round(clip.score, 1), "hook": clip.overlay, "cuts": len(spans) - 1,
             "photos": len(cut),
@@ -499,7 +502,7 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
         return {
             "id": f"t{i}", "kind": "Teaser", "promo_for": "long", "file": fname, "seconds": round(secs, 1),
             "start": round(spans[0][0], 2), "end": round(spans[-1][1], 2), "source": src.name,
-            "source_index": sources.index(src), "title": clip.title,
+            "source_index": sources.index(src), "title": clip.title, "speech": bool(src.speech),
             "caption": ((clip.hook + " ") if clip.hook else "") + (opts.cta or ""),
             "reason": "Teaser for the long-form: stops before the payoff and ends on your call to action",
             "picker": src.plan_source, "hook": clip.overlay, "cta": opts.cta,
@@ -551,7 +554,7 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
         names = [it.name if isinstance(it, Photo) else it[0].name for _, it in reel_items]
         drafts.append({
             "id": "reel", "kind": "Short", "file": "reel.mp4", "seconds": round(secs, 1),
-            "source": ", ".join(names), "picker": "mix",
+            "source": ", ".join(names), "picker": "mix", "speech": any(s.speech for s, _ in bites),
             "title": f"Highlights from {len(reel_items)} clips",
             "caption": "", "reason": f"{len(reel_items)} moments, one from each video and photo, in upload order",
         })
@@ -646,6 +649,7 @@ def _longform_finish(plan: dict, sources: list[Source], photos: list[Photo], out
     used = sum(1 for p in photos if p.used_long)
     return {
         "id": "long", "kind": "Long-form", "file": "longform.mp4", "seconds": round(kept, 1),
+        "speech": any(s.speech for s in sources),
         "source": ", ".join(s.name for s in sources), "picker": "mix" if not single else first.plan_source,
         "title": title,
         "caption": (f"{total} videos joined. " if not single else "")
