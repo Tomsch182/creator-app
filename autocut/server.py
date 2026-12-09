@@ -213,7 +213,8 @@ def load_voice() -> dict:
     return {"about": str(st.get("channel") or v.get("about") or "")[:1000],
             "tags": str(st.get("hashtags") or v.get("tags") or "")[:300],
             "tone": str(st.get("titleTone") or ""), "emoji": st.get("emoji"),
-            "lang": str(st.get("textLang") or "video")}
+            "lang": str(st.get("textLang") or "video"),
+            "speech_lang": str(st.get("language") or "")}            # Whisper's language setting ("auto" = detect)
 
 
 def write_copy(drafts: list[dict], d: Path) -> dict:
