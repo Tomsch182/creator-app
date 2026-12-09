@@ -2,7 +2,7 @@
 twice, a screen recording of a video. Without a check the reel and the long-form show it twice and two shorts are cut
 from one moment.
 
-Every video gets a tiny fingerprint, 2 per second: a 16 x 16 grey frame, contrast-normalised. Two stretches count as
+Every video gets a tiny fingerprint, 8 per second: a 16 x 16 grey frame, contrast-normalised. Two stretches count as
 the same footage when at least RUN samples in a row match at a steady time offset; a steady offset is what tells a
 copy from a static camera watching the same corner at another time (the riders differ, so the run breaks).
 """
@@ -12,10 +12,13 @@ from pathlib import Path
 
 import numpy as np
 
-RATE = 2          # samples per second
+RATE = 8          # fingerprint samples per second (matching steps through the first video at STEP of these)
+STEP = 4          # -> 2 samples per second from the first video, each compared with the nearest of 8 per second in
+                  #    the other: a rider crossing close to the lens changes a lot in 1/4 s, so the sample times must
+                  #    nearly line up for a copy to be recognised
 SIDE = 16
 THRESH = 0.35     # GUESS: mean absolute difference of normalised frames; a re-encoded copy is ~0.1, other shots >0.6
-RUN = 3           # samples in a row (1.5 s)
+RUN = 3           # steps in a row (1.5 s)
 
 
 def fingerprints(video: Path, cache: Path | None = None) -> np.ndarray:
@@ -45,6 +48,7 @@ def matches(a: np.ndarray, b: np.ndarray) -> list[tuple[float, float, float, flo
     """Stretches of a that also appear in b: (a_start, a_end, b_start, b_end) in seconds."""
     if not len(a) or not len(b):
         return []
+    a = a[::STEP]
     best, dist = _nearest(a, b)
     ok = dist < THRESH
     out = []
@@ -54,14 +58,14 @@ def matches(a: np.ndarray, b: np.ndarray) -> list[tuple[float, float, float, flo
             i += 1
             continue
         j = i
-        off = best[i] - i
-        while j + 1 < len(a) and ok[j + 1] and abs((best[j + 1] - (j + 1)) - off) <= 1:
+        off = best[i] - i * STEP
+        while j + 1 < len(a) and ok[j + 1] and abs((best[j + 1] - (j + 1) * STEP) - off) <= STEP // 2 + 1:
             j += 1
         # A copy changes over the run; a static shot of an empty place matches any other recording from the same
         # spot, so a run whose frames hardly change isn't evidence of a copy.
-        moving = np.abs(a[i:j + 1] - a[i]).mean(axis=1).max() > 0.2
+        moving = np.abs(a[i:j + 1] - a[i]).mean(axis=1).max() > 0.08   # GUESS
         if j - i + 1 >= RUN and moving:
-            out.append((i / RATE, (j + 1) / RATE, best[i] / RATE, (best[j] + 1) / RATE))
+            out.append((i * STEP / RATE, (j + 1) * STEP / RATE, best[i] / RATE, (best[j] + STEP) / RATE))
         i = j + 1
     return out
 
