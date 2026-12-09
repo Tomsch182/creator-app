@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 from .highlights import Clip
-from .transcribe import Segment, Word
+from .transcribe import Segment, Word, has_audio
 
 
 def probe(video: Path) -> tuple[int, int, float]:
@@ -28,6 +28,11 @@ def probe(video: Path) -> tuple[int, int, float]:
     if rot is not None and abs(int(float(rot))) % 180 == 90:
         w, h = h, w
     return w, h, float(d["format"]["duration"])
+
+
+SILENCE = ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]   # stands in for a missing sound track
+ENCODE = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+          "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart"]
 
 
 def frame_rate(video: Path) -> int:
@@ -103,28 +108,91 @@ def words_in(segments: list[Segment], start: float, end: float) -> list[Word]:
     return [w for s in segments for w in s.words if w.start >= start - 0.05 and w.end <= end + 0.05]
 
 
-def render_short(video: Path, clip: Clip, segments: list[Segment], out: Path, captions: bool = True) -> None:
+def vertical_filter(video: Path, start: float, end: float, faces: bool = True) -> str:
+    """Crop/scale to 1080x1920. Landscape or square footage gets a 9:16 window around the speaker's face
+    (or the middle when there is none)."""
     width, height, _ = probe(video)
-    start, end = max(clip.start - 0.1, 0), clip.end + 0.3
-    if width / height > 9 / 16:  # landscape or square: crop a 9:16 window around the speaker
+    if width / height > 9 / 16:
         crop_w = int(height * 9 / 16) // 2 * 2
-        cx = face_center_x(video, start, end, width)
+        cx = face_center_x(video, start, end, width) if faces else width / 2
         x = int(min(max(cx - crop_w / 2, 0), width - crop_w))
-        vf = f"crop={crop_w}:{height}:{x}:0,scale=1080:1920,setsar=1"
-    else:  # already vertical
-        vf = "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1"
-    if captions:
+        return f"crop={crop_w}:{height}:{x}:0,scale=1080:1920,setsar=1"
+    return "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1"
+
+
+def render_short(video: Path, clip: Clip, segments: list[Segment], out: Path, captions: bool = True) -> None:
+    start, end = max(clip.start - 0.1, 0), clip.end + 0.3
+    vf = vertical_filter(video, start, end)
+    if captions and segments:
         ass = out.with_suffix(".ass")
         write_captions(words_in(segments, start, end), start, ass)
         # Filter arguments treat ':' as a separator, so a Windows path like C:/... breaks the ass filter.
         # Run ffmpeg from the clip's folder and give the subtitle file by bare name instead.
         vf += f",ass={ass.name}"
+    sound = [] if has_audio(video) else SILENCE + ["-map", "0:v", "-map", "1:a", "-shortest"]
     subprocess.run(
-        ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{start:.3f}", "-to", f"{end:.3f}", "-i", str(Path(video).resolve()),
-         "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "160k",
-         "-movflags", "+faststart", out.name],
+        ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{start:.3f}", "-to", f"{end:.3f}", "-i", str(Path(video).resolve())]
+        + sound + ["-vf", vf] + ENCODE + [out.name],
         check=True, cwd=out.resolve().parent, capture_output=True, text=True,
     )
+
+
+def render_piece(video: Path, start: float, end: float, out: Path, size: tuple[int, int],
+                 captions_ass: Path | None = None, fps: int = 30) -> None:
+    """One piece of a multi-clip edit, normalised (size, frame rate, sound format) so pieces can be joined."""
+    w, h = size
+    if h > w:
+        vf = vertical_filter(video, start, end)
+    else:
+        vf = f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1"
+    vf += f",fps={fps}"
+    if captions_ass is not None:
+        vf += f",ass={captions_ass.name}"
+    sound = [] if has_audio(video) else SILENCE + ["-map", "0:v", "-map", "1:a", "-shortest"]
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{start:.3f}", "-to", f"{end:.3f}", "-i", str(Path(video).resolve())]
+        + sound + ["-vf", vf, "-af", "aresample=48000"] + ENCODE + [out.name],
+        check=True, cwd=out.resolve().parent, capture_output=True, text=True,
+    )
+
+
+def join(pieces: list[Path], out: Path, workdir: Path) -> None:
+    """Join normalised pieces end to end (re-encoded, so the joins stay in sync)."""
+    if len(pieces) == 1:
+        os.replace(pieces[0], out)
+        return
+    graph = "".join(f"[{i}:v][{i}:a]" for i in range(len(pieces))) + f"concat=n={len(pieces)}:v=1:a=1[v][a]"
+    head = ["ffmpeg", "-y", "-loglevel", "error"]
+    for p in pieces:
+        head += ["-i", str(p.resolve())]
+    _run_graph(head, graph, ["-map", "[v]", "-map", "[a]"] + ENCODE + [str(out.resolve())], workdir / "join_filter.txt")
+
+
+def add_music(video: Path, music: Path, out: Path) -> None:
+    """Replace the sound with a music track (looped if short), fading in and out."""
+    _, _, dur = probe(video)
+    fade = min(1.5, dur / 4)
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(video.resolve()), "-stream_loop", "-1", "-i", str(music.resolve()),
+         "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-t", f"{dur:.3f}",
+         "-af", f"afade=t=in:d=0.3,afade=t=out:st={max(dur - fade, 0):.3f}:d={fade:.3f}",
+         "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart", str(out.resolve())],
+        check=True, capture_output=True, text=True,
+    )
+
+
+def _run_graph(head: list[str], graph: str, rest: list[str], script: Path) -> None:
+    script.write_text(graph, encoding="utf-8")
+    # ffmpeg 8 removed -filter_complex_script in favour of "-/filter_complex <file>" (added in 7.1).
+    try:
+        subprocess.run(head + ["-/filter_complex", str(script.resolve())] + rest,
+                       check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as e:
+        err = (e.stderr or "").lower()
+        if "unrecognized option" not in err and "option not found" not in err:
+            raise
+        subprocess.run(head + ["-filter_complex_script", str(script.resolve())] + rest,
+                       check=True, capture_output=True, text=True)
 
 
 def keep_intervals(segments: list[Segment], drop_ids: set[int], duration: float,
@@ -154,27 +222,27 @@ def keep_intervals(segments: list[Segment], drop_ids: set[int], duration: float,
     return merged
 
 
-def render_longform(video: Path, intervals: list[tuple[float, float]], out: Path, workdir: Path) -> None:
+def render_longform(video: Path, intervals: list[tuple[float, float]], out: Path, workdir: Path,
+                    size: tuple[int, int] | None = None) -> None:
+    """Keep only `intervals` of the video. With size, also scale/pad to that frame and a fixed 30 fps, so several
+    of these can be joined into one compilation."""
     expr = "+".join(f"between(t,{a:.3f},{b:.3f})" for a, b in intervals)
-    fps = frame_rate(video)
-    script = workdir / "longform_filter.txt"
-    script.write_text(
+    fps = 30 if size else frame_rate(video)
+    post = ""
+    if size:
+        w, h = size
+        post = f",scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1"
+    head = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(Path(video).resolve())]
+    if has_audio(video):
+        audio = f"[0:a]aselect='{expr}',asetpts=N/SR/TB,aresample=48000[a]"
+    else:
+        kept = sum(b - a for a, b in intervals)
+        head += ["-f", "lavfi", "-t", f"{kept:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
+        audio = "[1:a]anull[a]"
+    graph = (
         # Phone footage is often variable frame rate; resample to a constant rate first, otherwise
         # N/FRAME_RATE timestamps run fast and then freeze against the audio.
-        f"[0:v]fps={fps},select='{expr}',setpts=N/{fps}/TB[v];"
-        f"[0:a]aselect='{expr}',asetpts=N/SR/TB[a]",
-        encoding="utf-8",
+        f"[0:v]fps={fps},select='{expr}',setpts=N/{fps}/TB{post}[v];" + audio
     )
-    rest = ["-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
-            "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out.resolve())]
-    head = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(Path(video).resolve())]
-    # ffmpeg 8 removed -filter_complex_script in favour of "-/filter_complex <file>" (added in 7.1).
-    try:
-        subprocess.run(head + ["-/filter_complex", str(script.resolve())] + rest,
-                       check=True, capture_output=True, text=True)
-    except subprocess.CalledProcessError as e:
-        err = (e.stderr or "").lower()
-        if "unrecognized option" not in err and "option not found" not in err:
-            raise
-        subprocess.run(head + ["-filter_complex_script", str(script.resolve())] + rest,
-                       check=True, capture_output=True, text=True)
+    rest = ["-map", "[v]", "-map", "[a]"] + ENCODE + [str(out.resolve())]
+    _run_graph(head, graph, rest, workdir / f"{out.stem}_filter.txt")
