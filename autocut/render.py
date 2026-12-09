@@ -30,6 +30,20 @@ def probe(video: Path) -> tuple[int, int, float]:
     return w, h, float(d["format"]["duration"])
 
 
+def frame_rate(video: Path) -> int:
+    """Average frame rate rounded to a whole number (24..60), 30 if unknown."""
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate",
+         "-of", "csv=p=0", str(video)], capture_output=True, text=True,
+    ).stdout.strip()
+    try:
+        num, den = out.split("/")
+        fps = round(float(num) / float(den))
+    except (ValueError, ZeroDivisionError):
+        return 30
+    return min(max(fps, 24), 60) if fps else 30
+
+
 def face_center_x(video: Path, start: float, end: float, width: int) -> float:
     """Median horizontal face position across the clip (0..width). Falls back to the frame centre."""
     import cv2
@@ -142,9 +156,12 @@ def keep_intervals(segments: list[Segment], drop_ids: set[int], duration: float,
 
 def render_longform(video: Path, intervals: list[tuple[float, float]], out: Path, workdir: Path) -> None:
     expr = "+".join(f"between(t,{a:.3f},{b:.3f})" for a, b in intervals)
+    fps = frame_rate(video)
     script = workdir / "longform_filter.txt"
     script.write_text(
-        f"[0:v]select='{expr}',setpts=N/FRAME_RATE/TB[v];"
+        # Phone footage is often variable frame rate; resample to a constant rate first, otherwise
+        # N/FRAME_RATE timestamps run fast and then freeze against the audio.
+        f"[0:v]fps={fps},select='{expr}',setpts=N/{fps}/TB[v];"
         f"[0:a]aselect='{expr}',asetpts=N/SR/TB[a]",
         encoding="utf-8",
     )
