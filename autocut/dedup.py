@@ -19,6 +19,8 @@ STEP = 4          # -> 2 samples per second from the first video, each compared 
 SIDE = 16
 THRESH = 0.35     # GUESS: mean absolute difference of normalised frames; a re-encoded copy is ~0.1, other shots >0.6
 RUN = 3           # steps in a row (1.5 s)
+LOOSE = 0.6       # GUESS: inside a found copy, frames this close to the expected ones still count (fast action)
+BRIDGE = 2.5      # seconds of such looser frames in a row
 
 
 def fingerprints(video: Path, cache: Path | None = None) -> np.ndarray:
@@ -59,15 +61,33 @@ def matches(a: np.ndarray, b: np.ndarray) -> list[tuple[float, float, float, flo
             continue
         j = i
         off = best[i] - i * STEP
-        while j + 1 < len(a) and ok[j + 1] and abs((best[j + 1] - (j + 1) * STEP) - off) <= STEP // 2 + 1:
-            j += 1
+        last_ok = i
+        while j + 1 < len(a):
+            k = j + 1
+            if ok[k] and abs((best[k] - k * STEP) - off) <= STEP // 2 + 1:
+                j = last_ok = k
+                continue
+            # Once the copy's offset is known, a fast close pass may differ more between samples than THRESH allows:
+            # compare with the frames where the copy should be, more loosely, for up to BRIDGE seconds.
+            e = k * STEP + off
+            lo, hi = max(0, e - STEP // 2), min(len(b), e + STEP // 2 + 1)
+            if lo < hi and k - last_ok <= BRIDGE * RATE / STEP and \
+                    float(np.abs(b[lo:hi] - a[k]).mean(axis=1).min()) < LOOSE:
+                j = k
+                continue
+            break
+        j = last_ok if j - last_ok > 0 and not _near_end(j, len(a)) else j
         # A copy changes over the run; a static shot of an empty place matches any other recording from the same
         # spot, so a run whose frames hardly change isn't evidence of a copy.
         moving = np.abs(a[i:j + 1] - a[i]).mean(axis=1).max() > 0.08   # GUESS
         if j - i + 1 >= RUN and moving:
-            out.append((i * STEP / RATE, (j + 1) * STEP / RATE, best[i] / RATE, (best[j] + STEP) / RATE))
+            out.append((i * STEP / RATE, (j + 1) * STEP / RATE, best[i] / RATE, (j * STEP + off + STEP) / RATE))
         i = j + 1
     return out
+
+
+def _near_end(j: int, n: int) -> bool:
+    return j >= n - 1
 
 
 def _nearest(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
