@@ -213,6 +213,11 @@ PHOTO_TASK = """
 3b. longform_photos: the same for the full-length edit: each photo that fits, at the sentence it illustrates. Use each photo at most once."""
 
 
+def _plain(text: str) -> str:
+    from .see import plain
+    return plain(text)
+
+
 def _fmt(sents: list[Sentence]) -> str:
     return "\n".join(f"[{s.id}] {s.start:.1f}-{s.end:.1f} ({s.pause_before:.1f}s) {s.text}" for s in sents)
 
@@ -303,7 +308,7 @@ def plan_with_claude(sents: list[Sentence], n: int, min_s: float, max_s: float, 
         score = (0.35 * c["hook_score"] + 0.25 * c["payoff_score"] + 0.25 * c["standalone_score"]
                  + 0.15 * c["energy_score"])
         clip = clip_from_sentences(sents, a, b, drop, cold, duration, c["title"],
-                                   sents[cold if cold is not None else a].text, c["reason"], score, c["on_screen_hook"])
+                                   sents[cold if cold is not None else a].text, c["reason"], score, _plain(c["on_screen_hook"]))
         if clip is None:
             continue
         clip = fit_length(clip, sents, a, b, drop, cold, min_s, max_s, duration,

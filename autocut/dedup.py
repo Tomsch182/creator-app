@@ -1,0 +1,122 @@
+"""The same moment in two uploads: a phone's own highlight video next to the clips it was made from, a clip saved
+twice, a screen recording of a video. Without a check the reel and the long-form show it twice and two shorts are cut
+from one moment.
+
+Every video gets a tiny fingerprint, 2 per second: a 16 x 16 grey frame, contrast-normalised. Two stretches count as
+the same footage when at least RUN samples in a row match at a steady time offset; a steady offset is what tells a
+copy from a static camera watching the same corner at another time (the riders differ, so the run breaks).
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+
+RATE = 2          # samples per second
+SIDE = 16
+THRESH = 0.35     # GUESS: mean absolute difference of normalised frames; a re-encoded copy is ~0.1, other shots >0.6
+RUN = 3           # samples in a row (1.5 s)
+
+
+def fingerprints(video: Path, cache: Path | None = None) -> np.ndarray:
+    """(n, 256) float32, one row per 1/RATE s. Empty when the video can't be read."""
+    if cache and cache.exists():
+        try:
+            return np.load(cache)
+        except Exception:
+            pass
+    from .render import analysis_frames
+    try:
+        raw = analysis_frames(video, [], f"fps={RATE},scale={SIDE}:{SIDE}:flags=area", "gray")
+    except Exception:
+        return np.zeros((0, SIDE * SIDE), np.float32)
+    n = len(raw) // (SIDE * SIDE)
+    x = np.frombuffer(raw[: n * SIDE * SIDE], np.uint8).reshape(n, SIDE * SIDE).astype(np.float32)
+    x = (x - x.mean(axis=1, keepdims=True)) / (x.std(axis=1, keepdims=True) + 8.0)
+    if cache:
+        try:
+            np.save(cache, x)
+        except Exception:
+            pass
+    return x
+
+
+def matches(a: np.ndarray, b: np.ndarray) -> list[tuple[float, float, float, float]]:
+    """Stretches of a that also appear in b: (a_start, a_end, b_start, b_end) in seconds."""
+    if not len(a) or not len(b):
+        return []
+    best, dist = _nearest(a, b)
+    ok = dist < THRESH
+    out = []
+    i = 0
+    while i < len(a):
+        if not ok[i]:
+            i += 1
+            continue
+        j = i
+        off = best[i] - i
+        while j + 1 < len(a) and ok[j + 1] and abs((best[j + 1] - (j + 1)) - off) <= 1:
+            j += 1
+        if j - i + 1 >= RUN:
+            out.append((i / RATE, (j + 1) / RATE, best[i] / RATE, (best[j] + 1) / RATE))
+        i = j + 1
+    return out
+
+
+def _nearest(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """For each row of a: index of the closest row of b and its distance (in chunks, to bound memory)."""
+    idx = np.zeros(len(a), dtype=int)
+    dist = np.zeros(len(a), dtype=np.float32)
+    step = max(1, 4_000_000 // max(len(b) * a.shape[1], 1))
+    for s in range(0, len(a), step):
+        d = np.abs(a[s:s + step, None, :] - b[None, :, :]).mean(axis=2)
+        idx[s:s + step] = d.argmin(axis=1)
+        dist[s:s + step] = d.min(axis=1)
+    return idx, dist
+
+
+def min_distance(a: np.ndarray, b: np.ndarray) -> float:
+    """For reporting: how close the closest pair of samples is (helps tune THRESH)."""
+    if not len(a) or not len(b):
+        return float("nan")
+    return float(_nearest(a, b)[1].min())
+
+
+def shared(spans_x: list[tuple[float, float]], spans_y: list[tuple[float, float]],
+           m: list[tuple[float, float, float, float]]) -> float:
+    """Seconds of spans_x (video X) that show the same footage as spans_y (video Y), given matches(X, Y)."""
+    got = 0.0
+    for xa, xb, ya, _ in m:
+        off = ya - xa
+        for a, b in spans_x:
+            lo, hi = max(a, xa), min(b, xb)
+            if hi <= lo:
+                continue
+            got += overlap([(lo + off, hi + off)], spans_y)
+    return got
+
+
+def overlap(spans: list[tuple[float, float]], stretches: list[tuple[float, float]]) -> float:
+    """Seconds of spans that fall inside stretches."""
+    got = 0.0
+    for a, b in spans:
+        for x, y in stretches:
+            got += max(0.0, min(b, y) - max(a, x))
+    return got
+
+
+def subtract(spans: list[tuple[float, float]], cut: list[tuple[float, float]],
+             min_piece: float = 1.0) -> list[tuple[float, float]]:
+    out = list(spans)
+    for x, y in cut:
+        nxt = []
+        for a, b in out:
+            if y <= a or x >= b:
+                nxt.append((a, b))
+                continue
+            if x > a:
+                nxt.append((a, x))
+            if y < b:
+                nxt.append((y, b))
+        out = nxt
+    return [(a, b) for a, b in out if b - a >= min_piece]
