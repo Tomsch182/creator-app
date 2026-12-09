@@ -254,17 +254,22 @@ def plan_with_claude(sents: list[Sentence], n: int, min_s: float, max_s: float, 
     text = PROMPT.format(minutes=duration / 60, transcript=_fmt(sents), k=k, n=n, min_s=int(min_s), max_s=int(max_s),
                          photo_task=PHOTO_TASK.format(p=len(photos), last=len(photos) - 1) if photos else "")
     content = _photo_blocks(photos) + [{"type": "text", "text": text}]
-    with client.messages.stream(
-        model=MODEL,
-        max_tokens=64000,
-        system=SYSTEM,
-        thinking={"type": "adaptive"},
-        output_config={"effort": "high", "format": {"type": "json_schema", "schema": SCHEMA}},
-        messages=[{"role": "user", "content": content}],
-    ) as stream:
-        for _ in stream:      # Cancel stops waiting for the answer (closing the stream ends the request)
-            cancel.check()
-        msg = stream.get_final_message()
+    live: dict = {}
+
+    def ask():
+        with client.messages.stream(
+            model=MODEL,
+            max_tokens=64000,
+            system=SYSTEM,
+            thinking={"type": "adaptive"},
+            output_config={"effort": "high", "format": {"type": "json_schema", "schema": SCHEMA}},
+            messages=[{"role": "user", "content": content}],
+        ) as stream:
+            live["stream"] = stream
+            return stream.get_final_message()
+
+    # Cancel stops waiting at once and closes the request (no need to wait for Claude to finish).
+    msg = cancel.interruptible(ask, lambda: live["stream"].close() if "stream" in live else None)
     if msg.stop_reason == "refusal":
         raise RuntimeError(f"Claude declined: {msg.stop_details}")
     data = json.loads(next(b.text for b in msg.content if b.type == "text"))

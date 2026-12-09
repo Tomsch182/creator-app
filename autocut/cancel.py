@@ -106,6 +106,37 @@ def forget(job_id: str) -> None:
         _wanted.discard(job_id)
 
 
+def interruptible(fn, on_cancel=None):
+    """Run fn() (e.g. a Claude request) so Cancel doesn't have to wait for it: in a job thread it runs on a helper
+    thread while this one watches for Cancel, which calls on_cancel() (close the request) and raises Cancelled at
+    once. The helper is left to finish or fail on its own; its result is thrown away. Elsewhere fn() runs as usual."""
+    job = _current
+    if job is None or not _job_thread():
+        return fn()
+    box: dict = {}
+
+    def go():
+        try:
+            box["r"] = fn()
+        except BaseException as e:   # noqa: BLE001 - handed back to the caller below
+            box["e"] = e
+
+    t = threading.Thread(target=go, name="claude-call", daemon=True)
+    t.start()
+    while t.is_alive():
+        t.join(0.2)
+        if job in _wanted:
+            if on_cancel:
+                try:
+                    on_cancel()
+                except Exception:
+                    pass
+            raise Cancelled()
+    if "e" in box:
+        raise box["e"]
+    return box["r"]
+
+
 def check() -> None:
     """Raise Cancelled if the job being cut was cancelled (only in the job's own threads). Cheap; call it often."""
     if _current is not None and _current in _wanted and _job_thread():

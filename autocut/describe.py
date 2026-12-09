@@ -217,15 +217,20 @@ def write_with_claude(items: list[dict], prefs: dict) -> dict[str, dict]:
         if not it.get("frames"):
             content.append({"type": "text", "text": "(no frames available)"})
     client = anthropic.Anthropic(max_retries=1)
-    with client.messages.stream(
-        model=MODEL,
-        max_tokens=16000,
-        output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
-        messages=[{"role": "user", "content": content}],
-    ) as stream:
-        for _ in stream:      # Cancel stops waiting for the answer (closing the stream ends the request)
-            cancel.check()
-        msg = stream.get_final_message()
+    live: dict = {}
+
+    def ask():
+        with client.messages.stream(
+            model=MODEL,
+            max_tokens=16000,
+            output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
+            messages=[{"role": "user", "content": content}],
+        ) as stream:
+            live["stream"] = stream
+            return stream.get_final_message()
+
+    # Cancel stops waiting at once and closes the request (no need to wait for Claude to finish).
+    msg = cancel.interruptible(ask, lambda: live["stream"].close() if "stream" in live else None)
     if msg.stop_reason == "refusal":
         raise RuntimeError(f"Claude declined: {msg.stop_details}")
     if msg.stop_reason == "max_tokens":
