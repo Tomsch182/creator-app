@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Creator App preview</title>
+<link rel="icon" href="data:,">
 <style>x-dc{display:none}</style>
 <script src="./support.js"></script>
 </head>
@@ -29,8 +30,10 @@ h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif}
 </helmet>
 <div style="min-height: 100vh; background: #F6F6F3; color: #18181B; font-family: Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.5">
 <div style="background: #18181B; color: #fff; padding: 10px 24px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
-<strong>Clickable preview</strong>
-<span style="color: #D4D4D8">Fake data. Nothing connects to a real account or posts anywhere.</span>
+<sc-if value="{{live}}" hint-placeholder-val="{{false}}"><strong>Running on your computer</strong>
+<span style="color: #D4D4D8">Uploads are cut for real. Posting is still pretend: nothing connects to a real account or posts anywhere.</span></sc-if>
+<sc-if value="{{!live}}" hint-placeholder-val="{{true}}"><strong>Clickable preview</strong>
+<span style="color: #D4D4D8">Fake data. Nothing connects to a real account or posts anywhere.</span></sc-if>
 <span class="guess">Guess</span>
 <span style="color: #D4D4D8">marks anything not decided yet.</span>
 </div>
@@ -127,7 +130,7 @@ h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif}
 <h1 style="margin: 0 0 4px; font-size: 32px; line-height: 1.15">Today's footage</h1>
 <p style="margin: 0; color: #52525B">Drop in what you filmed today. The app transcribes it, finds the strongest moments and cuts shorts plus one long-form edit.</p>
 </div>
-<sc-if value="{{upIdle}}" hint-placeholder-val="{{true}}">
+<sc-if value="{{upIdleDemo}}" hint-placeholder-val="{{true}}">
 <div style="border: 2px dashed #A1A1AA; border-radius: 16px; background: #fff; padding: 48px 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center">
 <svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#2448C9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"></path><path d="M7 9l5-5 5 5"></path><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"></path></svg>
 <strong style="font-size: 18px">Drop raw clips here</strong>
@@ -135,10 +138,21 @@ h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif}
 <span style="font-size: 13px; color: #52525B"><span class="guess">Guess</span> Up to 2 hours of footage a day.</span>
 <button class="btn primary" onClick="{{startUpload}}">Upload sample footage</button>
 </div>
+<p style="margin: 0; font-size: 14px; color: #3F3F46; background: #EEF2FF; border-radius: 10px; padding: 12px 14px">This online preview only plays pretend. To cut your own videos, run the app on your computer: <a href="https://github.com/Tomsch182/creator-app#run-it-on-your-computer">how to start it</a>.</p>
+</sc-if>
+<sc-if value="{{upIdleLive}}" hint-placeholder-val="{{false}}">
+<div onDragover="{{onDragOver}}" onDrop="{{onDrop}}" style="border: 2px dashed #A1A1AA; border-radius: 16px; background: #fff; padding: 48px 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center">
+<svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#2448C9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"></path><path d="M7 9l5-5 5 5"></path><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"></path></svg>
+<strong style="font-size: 18px">Drop a video here</strong>
+<span style="font-size: 14px; color: #52525B">MP4 or MOV with you talking. It stays on this computer.</span>
+<label class="btn primary" style="display: inline-flex; align-items: center; cursor: pointer">Choose a video<input type="file" accept="video/*,.mov,.mp4,.m4v,.mkv" onChange="{{onFile}}" style="display: none"></label>
+<span style="font-size: 13px; color: #52525B">{{settingsSummary}} <a href="#" onClick="{{goQuestions}}">Change in Questions</a></span>
+<span style="font-size: 13px; color: #52525B">{{pickerSummary}}</span>
+</div>
 </sc-if>
 <sc-if value="{{upStarted}}" hint-placeholder-val="{{false}}">
 <div class="card" style="display: flex; flex-direction: column; gap: 14px">
-<div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px"><strong>2026-12-09_morning.mov</strong><span style="font-size: 14px; color: #52525B">38 min · 4.1 GB</span></div>
+<div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px"><strong>{{upName}}</strong><span style="font-size: 14px; color: #52525B">{{upMeta}}</span></div>
 <sc-for list="{{upSteps}}" as="st" hint-placeholder-count="5">
 <div style="display: flex; gap: 12px; align-items: center">
 <span aria-hidden="true" style="width: 22px; height: 22px; border-radius: 50%; flex: none; box-sizing: border-box; border: 2px solid {{st.ring}}; background: {{st.fill}}; color: #fff; font-size: 12px; display: flex; align-items: center; justify-content: center">{{st.mark}}</span>
@@ -146,12 +160,20 @@ h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif}
 <span style="font-size: 13px; color: #52525B">{{st.state}}</span>
 </div>
 </sc-for>
+<sc-if value="{{upHint}}" hint-placeholder-val="{{false}}"><p style="margin: 0; font-size: 13px; color: #52525B">{{upHint}}</p></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{upError}}" hint-placeholder-val="{{false}}">
+<div role="alert" style="background: #FDECEC; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+<strong>That didn't work</strong>
+<span style="font-size: 14px; color: #6B1F1F; overflow-wrap: anywhere">{{upError}}</span>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-if value="{{canRetry}}" hint-placeholder-val="{{false}}"><button class="btn primary" onClick="{{retry}}">Try again</button></sc-if><button class="btn" onClick="{{uploadAnother}}">Upload a different video</button></div>
 </div>
 </sc-if>
 <sc-if value="{{upDone}}" hint-placeholder-val="{{false}}">
 <div style="background: #E8F5EC; border-radius: 14px; padding: 18px 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between">
-<div style="display: flex; flex-direction: column"><strong>{{readySummary}}</strong><span style="font-size: 14px; color: #2F5D3A">A notification would tell you this on your phone.</span></div>
-<button class="btn primary" onClick="{{goReview}}">Review drafts</button>
+<div style="display: flex; flex-direction: column"><strong>{{readySummary}}</strong><span style="font-size: 14px; color: #2F5D3A">{{readyNote}}</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-if value="{{live}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{uploadAnother}}">Upload another</button></sc-if><button class="btn primary" onClick="{{goReview}}">Review drafts</button></div>
 </div>
 </sc-if>
 </div>
@@ -162,7 +184,7 @@ h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif}
 <p class="lbl">Daily · Review queue</p>
 <div>
 <h1 style="margin: 0 0 4px; font-size: 32px; line-height: 1.15">Approve today's posts</h1>
-<p style="margin: 0; color: #52525B">Nothing goes out until you approve it. Approved posts drop into the schedule at the times shown.</p>
+<p style="margin: 0; color: #52525B">{{reviewSub}}</p>
 </div>
 <div style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 14px">
 <span style="background: #fff; border: 1px solid #E4E4E7; border-radius: 999px; padding: 6px 12px">{{pendingCount}} waiting</span>
@@ -174,15 +196,25 @@ h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif}
 </sc-if>
 <sc-for list="{{drafts}}" as="d" hint-placeholder-count="3">
 <article class="card" style="display: flex; flex-wrap: wrap; gap: 18px; opacity: {{d.opacity}}">
+<sc-if value="{{d.noVideo}}" hint-placeholder-val="{{true}}">
 <div aria-hidden="true" style="flex: none; position: relative; border-radius: 10px; display: flex; align-items: center; justify-content: center; width: {{d.tw}}; height: {{d.th}}; background: {{d.tbg}}">
 <svg width="30" height="30" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"></path></svg>
 <span style="position: absolute; right: 6px; bottom: 6px; background: #18181B; color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 4px">{{d.dur}}</span>
 </div>
+</sc-if>
+<sc-if value="{{d.hasVideo}}" hint-placeholder-val="{{false}}">
+<div style="flex: none; display: flex; flex-direction: column; gap: 6px; width: {{d.tw}}; max-width: 100%">
+<video data-src="{{d.videoUrl}}" controls preload="metadata" playsinline style="width: 100%; border-radius: 10px; background: #000; display: block"></video>
+<a href="{{d.downloadUrl}}" style="font-size: 13px; font-weight: 500">Download {{d.dur}} video</a>
+</div>
+</sc-if>
 <div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 10px">
 <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px">
 <span style="font-weight: 600; background: {{d.kindBg}}; color: {{d.kindFg}}; padding: 2px 8px; border-radius: 6px">{{d.kind}}</span>
 <span style="color: {{d.statusFg}}; font-weight: 500">{{d.statusLabel}}</span>
+<sc-if value="{{d.from}}" hint-placeholder-val="{{false}}"><span style="color: #71717A">{{d.from}}</span></sc-if>
 </div>
+<sc-if value="{{d.why}}" hint-placeholder-val="{{false}}"><p style="margin: 0; font-size: 13px; color: #52525B">Why this moment: {{d.why}}</p></sc-if>
 <sc-if value="{{d.isEditing}}" hint-placeholder-val="{{false}}">
 <div style="display: flex; flex-direction: column; gap: 8px">
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">Title<input value="{{d.title}}" onChange="{{d.onTitle}}"></label>
@@ -216,7 +248,7 @@ h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif}
 <div style="display: flex; flex-wrap: wrap; gap: 8px">
 <button class="btn primary" onClick="{{d.approve}}" disabled="{{d.blocked}}">{{d.approveLabel}}</button>
 <button class="btn" onClick="{{d.toggleEdit}}">Edit text</button>
-<button class="btn" onClick="{{d.trim}}">{{d.trimLabel}}</button>
+<sc-if value="{{d.canTrim}}" hint-placeholder-val="{{true}}"><button class="btn" onClick="{{d.trim}}">{{d.trimLabel}}</button></sc-if>
 <button class="btn" onClick="{{d.discard}}">Discard</button>
 </div>
 </sc-if>
@@ -231,6 +263,16 @@ h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif}
 <div style="max-width: 820px; display: flex; flex-direction: column; gap: 18px">
 <p class="lbl">Settings</p>
 <h1 style="margin: 0; font-size: 32px; line-height: 1.15">Posting settings</h1>
+<sc-if value="{{live}}" hint-placeholder-val="{{false}}">
+<section class="card" style="display: flex; flex-direction: column; gap: 12px">
+<div><h2 style="margin: 0; font-size: 20px">Smart highlight picking</h2>
+<p style="margin: 2px 0 0; font-size: 14px; color: #52525B">With a Claude API key, Claude reads the transcript, picks the moments worth a short, writes titles, and cuts retakes and false starts from the long-form. Without one, a simple picker just takes the busiest stretches of talking. Each video costs a few cents of API use.</p></div>
+<p style="margin: 0; font-size: 14px; font-weight: 600; color: {{keyFg}}">{{keyStatus}}</p>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">Claude API key (from platform.claude.com, starts with sk-ant-)<input type="password" autocomplete="off" value="{{keyDraft}}" onChange="{{onKey}}" placeholder="sk-ant-..."></label>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><button class="btn primary" onClick="{{saveKey}}" disabled="{{!keyDraft}}">Save key</button><sc-if value="{{hasKey}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{clearKey}}">Remove key</button></sc-if></div>
+<p style="margin: 0; font-size: 13px; color: #52525B">The key is saved only on this computer, in claude_key.txt next to the app. If you already signed in with <code>ant auth login</code>, you don't need a key here.</p>
+</section>
+</sc-if>
 <section class="card" style="display: flex; flex-direction: column; gap: 12px">
 <h2 style="margin: 0; font-size: 20px">Approval mode</h2>
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px">
@@ -329,6 +371,7 @@ var DRAFTS = [
   { id: 'd5', kind: 'Long-form', dur: '14:20', title: 'How I plan a week of content in one hour', caption: 'My full Friday planning session: the board, the filming list, and what I cut. Chapters below.', tags: '#contentplanning #youtubetips', on: ['youtube', 'facebook'], time: 'Sat 10:00 AM', tbg: '#2B3440', long: true }
 ];
 var TEASER = { id: 't1', kind: 'Teaser', dur: '0:31', title: 'Full video: plan a week of content in one hour', caption: 'The whole Friday planning session is up now.', tags: '#contentplanning', on: ['youtube', 'instagram', 'tiktok'], time: 'Sat 12:00 PM', tbg: '#4A3B6B', teaser: true };
+function fmtSize(b) { return b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB'; }
 var STEPS = ['Uploading', 'Transcribing', 'Finding the strongest moments', 'Cutting shorts and reframing to 9:16', 'Editing the long-form video'];
 
 class Component extends DCLogic {
@@ -342,8 +385,10 @@ class Component extends DCLogic {
       conn: { youtube: 'idle', instagram: 'idle', facebook: 'idle', tiktok: 'idle' },
       up: -1, drafts: {}, mode: 'all',
       repost: false, threshold: '2x', cooldown: '30 days', maxRe: '2',
-      promo: false, teasers: '1', delay: 'Same day', cta: 'Full video on my YouTube, link in bio', smart: false
+      promo: false, teasers: '1', delay: 'Same day', cta: 'Full video on my YouTube, link in bio', smart: false,
+      live: false, jobs: [], jobId: null, uploading: null, upPct: 0, upErr: '', editing: {}, hasKey: false, keyDraft: ''
     };
+    this.saveTimers = {};
     this.timers = [];
   }
   componentWillUnmount() { this.timers.forEach(clearTimeout); }
@@ -363,6 +408,7 @@ class Component extends DCLogic {
     } else cur = [v];
     var ans = Object.assign({}, this.state.ans); ans[q.id] = cur;
     this.setState({ ans: ans });
+    try { localStorage.setItem('creatorapp.answers', JSON.stringify(ans)); } catch (e) {}
   }
   wanted() {
     var p = this.state.ans.q12 || [];
@@ -378,6 +424,110 @@ class Component extends DCLogic {
     this.setState({ up: 0, drafts: {} });
     STEPS.forEach(function (_, i) { self.later(function () { self.setState({ up: i + 1 }); }, 900 * (i + 1)); });
   }
+  componentDidMount() {
+    var self = this;
+    fetch('api/health', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (h) {
+      if (!h || !h.ok) return;
+      var saved = null;
+      try { saved = JSON.parse(localStorage.getItem('creatorapp.answers') || 'null'); } catch (e) {}
+      var patch = { live: true, hasKey: h.claude_key, screen: 'upload' };
+      if (saved) patch.ans = saved;
+      self.setState(patch);
+      self.refreshJobs(true);
+    }).catch(function () {});
+  }
+  api(method, path, body) {
+    return fetch(path, { method: method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.statusText); return j; }); });
+  }
+  refreshJobs(resume) {
+    var self = this;
+    return this.api('GET', 'api/jobs').then(function (r) {
+      var patch = { jobs: r.jobs };
+      if (resume) {
+        var busy = r.jobs.filter(function (j) { return j.status === 'queued' || j.status === 'running'; })[0];
+        if (busy) { patch.jobId = busy.id; self.poll(busy.id); }
+      }
+      self.setState(patch);
+    });
+  }
+  currentJob() {
+    var id = this.state.jobId;
+    return id ? this.state.jobs.filter(function (j) { return j.id === id; })[0] || null : null;
+  }
+  putJob(job) {
+    var jobs = this.state.jobs.filter(function (j) { return j.id !== job.id; });
+    jobs.unshift(job);
+    jobs.sort(function (a, b) { return b.created - a.created; });
+    this.setState({ jobs: jobs });
+  }
+  poll(id) {
+    var self = this;
+    clearTimeout(this.pollTimer);
+    this.api('GET', 'api/jobs/' + id).then(function (job) {
+      self.putJob(job);
+      if (job.status === 'queued' || job.status === 'running') self.pollTimer = setTimeout(function () { self.poll(id); }, 1500);
+    }).catch(function () { self.pollTimer = setTimeout(function () { self.poll(id); }, 4000); });
+  }
+  liveOptions() {
+    var a = this.state.ans, one = function (k) { return (a[k] || [])[0]; };
+    var o = { shorts: 3, min_seconds: 20, max_seconds: 60, captions: true, make_shorts: true, make_longform: true };
+    o.shorts = { '1': 1, '2 to 3': 3, '4 to 5': 5, 'As many good ones as you find': 8 }[one('q7')] || 3;
+    var len = { 'Under 30 s': [12, 30], '30 to 60 s': [30, 60], '60 to 90 s': [60, 90] }[one('q8')];
+    if (len) { o.min_seconds = len[0]; o.max_seconds = len[1]; }
+    if (one('q10') === 'No captions') o.captions = false;
+    if (one('q6') === 'Shorts only') o.make_longform = false;
+    if (one('q6') === 'Long-form only') o.make_shorts = false;
+    var langs = (a.q5 || []).filter(function (l) { return l !== 'Other'; });
+    var codes = { English: 'en', German: 'de', Spanish: 'es', French: 'fr', Portuguese: 'pt' };
+    if (langs.length === 1 && (a.q5 || []).length === 1) o.language = codes[langs[0]];
+    return o;
+  }
+  uploadFile(file) {
+    var self = this;
+    if (!file) return;
+    var opts = this.liveOptions();
+    this.setState({ uploading: { name: file.name, size: file.size }, upPct: 0, upErr: '', jobId: null });
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', 'api/jobs');
+    xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name));
+    xhr.setRequestHeader('X-Options', encodeURIComponent(JSON.stringify(opts)));
+    xhr.upload.onprogress = function (e) {
+      if (!e.lengthComputable) return;
+      var pct = Math.floor(100 * e.loaded / e.total);
+      if (pct !== self.state.upPct) self.setState({ upPct: pct });
+    };
+    xhr.onload = function () {
+      var j = {}; try { j = JSON.parse(xhr.responseText); } catch (e) {}
+      if (xhr.status >= 300) { self.setState({ uploading: null, upErr: j.error || ('Upload failed (' + xhr.status + ')') }); return; }
+      self.setState({ uploading: null, jobId: j.id });
+      self.putJob(j);
+      self.poll(j.id);
+    };
+    xhr.onerror = function () { self.setState({ uploading: null, upErr: 'Lost the connection to the app. Is its black window still open?' }); };
+    xhr.send(file);
+  }
+  liveDraftKey(jobId, draftId) { return jobId + ':' + draftId; }
+  editLiveDraft(jobId, draftId, patch, delay) {
+    var self = this;
+    var jobs = this.state.jobs.map(function (j) {
+      if (j.id !== jobId) return j;
+      return Object.assign({}, j, { drafts: j.drafts.map(function (d) { return d.id === draftId ? Object.assign({}, d, patch) : d; }) });
+    });
+    this.setState({ jobs: jobs });
+    var key = this.liveDraftKey(jobId, draftId);
+    this.pendingPatch = this.pendingPatch || {};
+    this.pendingPatch[key] = Object.assign({}, this.pendingPatch[key], patch);
+    clearTimeout(this.saveTimers[key]);
+    this.saveTimers[key] = setTimeout(function () {
+      var body = self.pendingPatch[key]; delete self.pendingPatch[key];
+      self.api('POST', 'api/jobs/' + jobId + '/drafts/' + draftId, body).catch(function () {});
+    }, delay || 0);
+  }
+  saveKey(key) {
+    var self = this;
+    this.api('POST', 'api/key', { key: key }).then(function (r) { self.setState({ hasKey: r.claude_key, keyDraft: '' }); });
+  }
   draftState(id) { return this.state.drafts[id] || { status: 'pending', editing: false, priv: '', trimmed: false }; }
   setDraft(id, patch) {
     var d = Object.assign({}, this.state.drafts); d[id] = Object.assign({}, this.draftState(id), patch);
@@ -390,14 +540,41 @@ class Component extends DCLogic {
     var wanted = this.wanted();
     var live = wanted.filter(function (p) { return !p.later; });
     var nConn = live.filter(function (p) { return s.conn[p.key] === 'done'; }).length;
-    var upDone = s.up >= STEPS.length;
-    var list = upDone ? DRAFTS.slice(0, 4).concat(s.promo ? [DRAFTS[4], TEASER] : [DRAFTS[4]]) : [];
+    var job = s.live ? this.currentJob() : null;
+    var upDone = s.live ? !!(job && job.status === 'done') : s.up >= STEPS.length;
+    var list = s.live ? [] : upDone ? DRAFTS.slice(0, 4).concat(s.promo ? [DRAFTS[4], TEASER] : [DRAFTS[4]]) : [];
     if (upDone && s.promo && s.teasers !== '1') {
       for (var t = 2; t <= Number(s.teasers); t++) list.push(Object.assign({}, TEASER, { id: 't' + t, title: 'Teaser ' + t + ': the planning board walkthrough', dur: '0:2' + (t + 2), time: t === 2 ? 'Sun 12:00 PM' : 'Mon 12:00 PM' }));
     }
+    if (s.live) {
+      s.jobs.forEach(function (j) {
+        if (j.status !== 'done') return;
+        var when = new Date(j.created * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+        (j.drafts || []).forEach(function (dr, i) {
+          var isLong = dr.kind === 'Long-form', sec = Math.round(dr.seconds || 0);
+          list.push({
+            id: j.id + ':' + dr.id, jobId: j.id, draftId: dr.id, live: true, server: dr, long: isLong, kind: dr.kind,
+            dur: Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'), title: dr.title, caption: dr.caption,
+            tags: '', on: isLong ? ['youtube', 'facebook'] : ['youtube', 'instagram', 'tiktok', 'facebook'],
+            time: 'once accounts are connected',
+            from: 'From ' + j.name + ' · ' + when + (j.plan_source === 'heuristic' ? ' · simple picker' : ''),
+            why: j.plan_source === 'claude' ? dr.reason : '',
+            videoUrl: 'media/' + j.id + '/' + encodeURIComponent(dr.file) + '#t=0.1',
+            downloadUrl: 'media/' + j.id + '/' + encodeURIComponent(dr.file) + '?download=1'
+          });
+        });
+      });
+    }
     var counts = { pending: 0, approved: 0, discarded: 0 };
     var drafts = list.map(function (d) {
-      var st = self.draftState(d.id);
+      var st = d.live ? Object.assign({ status: 'pending', priv: '' }, d.server, { editing: !!s.editing[d.id], trimmed: false, title: null, caption: null }) : self.draftState(d.id);
+      if (d.live) { st.title = d.server.title; st.caption = d.server.caption; }
+      var setD = d.live
+        ? function (patch, delay) {
+            if ('editing' in patch) { var ed = Object.assign({}, s.editing); ed[d.id] = patch.editing; self.setState({ editing: ed }); delete patch.editing; }
+            if (Object.keys(patch).length) self.editLiveDraft(d.jobId, d.draftId, patch, delay);
+          }
+        : function (patch) { self.setDraft(d.id, patch); };
       var title = st.title != null ? st.title : d.title;
       var caption = st.caption != null ? st.caption : (d.teaser ? d.caption + ' ' + s.cta + '.' : d.caption);
       counts[st.status]++;
@@ -411,26 +588,28 @@ class Component extends DCLogic {
         return { abbr: p.abbr, dot: p.color, fg: ok ? '#3F3F46' : '#71717A', label: name + ' · ' + (ok ? d.time : 'not connected') };
       }).filter(Boolean);
       var blocked = hasTT && !st.priv;
-      var statusLabel = st.status === 'approved' ? 'Scheduled · ' + d.time : st.status === 'discarded' ? 'Discarded' : 'Waiting for you';
+      var statusLabel = st.status === 'approved' ? (d.live ? 'Approved · posts ' + d.time : 'Scheduled · ' + d.time) : st.status === 'discarded' ? 'Discarded' : 'Waiting for you';
       return {
         kind: d.kind, dur: st.trimmed ? 'trimmed' : d.dur, title: title, caption: caption, tags: d.tags, chips: chips,
-        tw: d.long ? '220px' : '108px', th: d.long ? '124px' : '192px', tbg: d.tbg,
+        tw: d.live ? (d.long ? '320px' : '170px') : d.long ? '220px' : '108px', th: d.long ? '124px' : '192px', tbg: d.tbg,
         kindBg: d.long ? '#E0E7FF' : d.teaser ? '#F3E8FF' : '#F4F4F5', kindFg: d.long ? '#1E3A8A' : d.teaser ? '#5B21B6' : '#3F3F46',
         statusLabel: statusLabel, statusFg: st.status === 'approved' ? '#1F6B35' : '#52525B',
         opacity: st.status === 'discarded' ? '0.55' : '1',
         isEditing: st.editing, notEditing: !st.editing,
         isPending: st.status === 'pending', isDone: st.status !== 'pending',
+        hasVideo: !!d.live, noVideo: !d.live, videoUrl: d.videoUrl || '', downloadUrl: d.downloadUrl || '',
+        from: d.from || '', why: d.why || '', canTrim: !d.live,
         showTikTok: hasTT && st.status === 'pending', tkPrivacy: st.priv, blocked: blocked,
         approveLabel: hasTT ? (blocked ? 'Pick TikTok audience first' : 'Approve, incl. TikTok') : 'Approve',
         trimLabel: st.trimmed ? 'Undo trim' : 'Trim start and end',
-        onPrivacy: function (e) { self.setDraft(d.id, { priv: e.target.value }); },
-        onTitle: function (e) { self.setDraft(d.id, { title: e.target.value }); },
-        onCaption: function (e) { self.setDraft(d.id, { caption: e.target.value }); },
-        toggleEdit: function () { self.setDraft(d.id, { editing: !st.editing }); },
+        onPrivacy: function (e) { setD({ priv: e.target.value }); },
+        onTitle: function (e) { setD({ title: e.target.value }, 700); },
+        onCaption: function (e) { setD({ caption: e.target.value }, 700); },
+        toggleEdit: function () { setD({ editing: !st.editing }); },
         trim: function () { self.setDraft(d.id, { trimmed: !st.trimmed }); },
-        approve: function () { self.setDraft(d.id, { status: 'approved', editing: false }); },
-        discard: function () { self.setDraft(d.id, { status: 'discarded', editing: false }); },
-        undo: function () { self.setDraft(d.id, { status: 'pending' }); }
+        approve: function () { setD({ status: 'approved', editing: false }); },
+        discard: function () { setD({ status: 'discarded', editing: false }); },
+        undo: function () { setD({ status: 'pending' }); }
       };
     });
     var nShorts = list.filter(function (d) { return d.kind === 'Short'; }).length;
@@ -438,7 +617,7 @@ class Component extends DCLogic {
     var navItems = [
       { section: 'Setup', key: 'onboard', label: 'Questions', badge: (s.ob + 1) + '/4' },
       { key: 'connect', label: 'Connect accounts', badge: nConn + '/' + live.length },
-      { section: 'Daily', key: 'upload', label: 'Upload', badge: upDone ? 'done' : '' },
+      { section: 'Daily', key: 'upload', label: 'Upload', badge: s.live ? (s.uploading || s.jobs.some(function (j) { return j.status === 'running' || j.status === 'queued'; }) ? 'working' : '') : upDone ? 'done' : '' },
       { key: 'review', label: 'Review queue', badge: counts.pending ? String(counts.pending) : '' },
       { section: 'Account', key: 'settings', label: 'Settings', badge: '' }
     ];
@@ -486,13 +665,53 @@ class Component extends DCLogic {
         };
       }),
       connectedSummary: nConn + ' of ' + live.length + ' connected. You can add more later.',
-      upIdle: s.up < 0, upStarted: s.up >= 0, upDone: upDone,
+      live: s.live,
+      upIdleDemo: !s.live && s.up < 0,
+      upIdleLive: s.live && !s.uploading && !job && !s.upErr,
+      upStarted: s.live ? !!(s.uploading || (job && job.status !== 'error')) : s.up >= 0,
+      upDone: upDone,
+      upName: s.uploading ? s.uploading.name : job ? job.name : '2026-12-09_morning.mov',
+      upMeta: s.live ? fmtSize(s.uploading ? s.uploading.size : job ? job.size : 0) : '38 min · 4.1 GB',
+      upHint: s.live && job && (job.status === 'running' || job.status === 'queued')
+        ? (job.status === 'queued' ? 'Waiting for the video before this one to finish.' : 'This runs on your computer and takes roughly as long as the video itself. The first video also downloads the speech model (about 500 MB). You can leave this page; the drafts appear in the review queue when done.')
+        : '',
+      upError: s.upErr || (job && job.status === 'error' ? job.error : ''),
+      canRetry: !!(job && job.status === 'error'),
+      retry: function () { self.api('POST', 'api/jobs/' + job.id + '/retry').then(function (j) { self.putJob(j); self.poll(j.id); }); },
+      uploadAnother: function () { self.setState({ jobId: null, upErr: '', uploading: null }); },
+      onFile: function (e) { var f = e.target.files && e.target.files[0]; e.target.value = ''; self.uploadFile(f); },
+      onDragOver: function (e) { e.preventDefault(); },
+      onDrop: function (e) { e.preventDefault(); var f = e.dataTransfer.files && e.dataTransfer.files[0]; self.uploadFile(f); },
+      settingsSummary: (function () {
+        var o = self.liveOptions(), parts = [];
+        if (o.make_shorts) parts.push('up to ' + o.shorts + (o.shorts === 1 ? ' short' : ' shorts') + ' of ' + o.min_seconds + ' to ' + o.max_seconds + ' s');
+        if (o.make_longform) parts.push('a trimmed long-form edit');
+        return 'From your setup answers: ' + parts.join(' and ') + (o.captions ? ', with captions.' : ', no captions.');
+      })(),
+      pickerSummary: s.hasKey ? 'Claude picks the moments (key saved in Settings).' : 'No Claude key yet, so a simple picker chooses the moments. Add a key in Settings for smart picks.',
+      goQuestions: function (e) { e.preventDefault(); self.setState({ screen: 'onboard', ob: 1 }); },
       startUpload: function () { self.startUpload(); },
       upSteps: STEPS.map(function (label, i) {
-        var done = s.up > i, active = s.up === i;
-        return { label: label, mark: done ? '✓' : '', state: done ? 'Done' : active ? 'Working…' : '', ring: done ? '#1F6B35' : active ? '#2448C9' : '#D4D4D8', fill: done ? '#1F6B35' : '#fff', fg: done || active ? '#18181B' : '#71717A' };
+        var at = s.live ? (s.uploading ? 0 : !job ? -1 : job.status === 'done' ? STEPS.length : job.status === 'queued' ? 1 : Math.max(job.step, 1)) : s.up;
+        if (s.live && job && !job.options.make_shorts && i === 3) label = 'Cutting shorts (skipped: long-form only)';
+        if (s.live && job && !job.options.make_longform && i === 4) label = 'Editing the long-form video (skipped: shorts only)';
+        var done = at > i, active = at === i;
+        var state = done ? 'Done' : active ? (s.live && i === 0 ? s.upPct + '%' : job && job.status === 'queued' ? 'Waiting…' : 'Working…') : '';
+        return { label: label, mark: done ? '✓' : '', state: state, ring: done ? '#1F6B35' : active ? '#2448C9' : '#D4D4D8', fill: done ? '#1F6B35' : '#fff', fg: done || active ? '#18181B' : '#71717A' };
       }),
-      readySummary: list.length + ' drafts ready: ' + nShorts + ' shorts, 1 long-form' + (nTeasers ? ', ' + nTeasers + (nTeasers > 1 ? ' teasers' : ' teaser') : ''),
+      readySummary: s.live
+        ? (job && job.drafts ? job.drafts.length + ' drafts ready: ' + job.drafts.filter(function (x) { return x.kind === 'Short'; }).length + ' shorts' + (job.options.make_longform ? ', 1 long-form' : '') + ' (took ' + Math.max(1, Math.round((job.elapsed || 0) / 60)) + ' min)' : '')
+        : list.length + ' drafts ready: ' + nShorts + ' shorts, 1 long-form' + (nTeasers ? ', ' + nTeasers + (nTeasers > 1 ? ' teasers' : ' teaser') : ''),
+      readyNote: s.live
+        ? (job && job.plan_source === 'heuristic' ? 'Moments were chosen by the simple picker. Add a Claude key in Settings for smarter picks.' : 'Moments and titles were chosen by Claude.')
+        : 'A notification would tell you this on your phone.',
+      reviewSub: s.live ? 'Watch each draft, fix the title and caption, then approve or discard. Posting is not connected yet, so approving only marks a draft; use Download to post it yourself.' : 'Nothing goes out until you approve it. Approved posts drop into the schedule at the times shown.',
+      hasKey: s.hasKey, keyDraft: s.keyDraft,
+      keyStatus: s.hasKey ? 'Claude key saved. New uploads use Claude to pick moments.' : 'No key saved. Uploads use the simple picker.',
+      keyFg: s.hasKey ? '#1F6B35' : '#6B4100',
+      onKey: function (e) { self.setState({ keyDraft: e.target.value }); },
+      saveKey: function () { self.saveKey(s.keyDraft.trim()); },
+      clearKey: function () { self.saveKey(''); },
       drafts: drafts, noDrafts: drafts.length === 0,
       pendingCount: counts.pending, approvedCount: counts.approved, discardedCount: counts.discarded,
       modes: modes.map(function (m) {

@@ -1,0 +1,140 @@
+"""ffmpeg rendering: vertical shorts with burned-in captions, and the trimmed long-form cut."""
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+from .highlights import Clip
+from .transcribe import Segment, Word
+
+
+def probe(video: Path) -> tuple[int, int, float]:
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration",
+         "-of", "json", str(video)],
+        check=True, capture_output=True, text=True,
+    ).stdout
+    d = json.loads(out)
+    s = d["streams"][0]
+    return int(s["width"]), int(s["height"]), float(d["format"]["duration"])
+
+
+def face_center_x(video: Path, start: float, end: float, width: int) -> float:
+    """Median horizontal face position across the clip (0..width). Falls back to the frame centre."""
+    import cv2
+
+    cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    cap = cv2.VideoCapture(str(video))
+    xs = []
+    t = start
+    while t < end:
+        cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
+        ok, frame = cap.read()
+        if not ok:
+            break
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        faces = cascade.detectMultiScale(gray, scaleFactor=1.2, minNeighbors=5, minSize=(60, 60))
+        if len(faces):
+            x, y, w, h = max(faces, key=lambda f: f[2] * f[3])
+            xs.append(x + w / 2)
+        t += 1.0
+    cap.release()
+    if not xs:
+        return width / 2
+    xs.sort()
+    return xs[len(xs) // 2]
+
+
+def _ass_time(t: float) -> str:
+    t = max(t, 0)
+    h, rem = divmod(t, 3600)
+    m, s = divmod(rem, 60)
+    return f"{int(h)}:{int(m):02d}:{s:05.2f}"
+
+
+def write_captions(words: list[Word], offset: float, path: Path, per_line: int = 3) -> None:
+    header = """[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,DejaVu Sans,78,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,1,0,0,0,100,100,0,0,1,6,2,2,60,60,520,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    lines = []
+    for i in range(0, len(words), per_line):
+        chunk = words[i:i + per_line]
+        text = " ".join(w.text for w in chunk).upper().replace("{", "(").replace("}", ")")
+        lines.append(f"Dialogue: 0,{_ass_time(chunk[0].start - offset)},{_ass_time(chunk[-1].end - offset)},Default,,0,0,0,,{text}")
+    path.write_text(header + "\n".join(lines) + "\n")
+
+
+def words_in(segments: list[Segment], start: float, end: float) -> list[Word]:
+    return [w for s in segments for w in s.words if w.start >= start - 0.05 and w.end <= end + 0.05]
+
+
+def render_short(video: Path, clip: Clip, segments: list[Segment], out: Path, captions: bool = True) -> None:
+    width, height, _ = probe(video)
+    start, end = max(clip.start - 0.1, 0), clip.end + 0.3
+    if width / height > 9 / 16:  # landscape or square: crop a 9:16 window around the speaker
+        crop_w = int(height * 9 / 16) // 2 * 2
+        cx = face_center_x(video, start, end, width)
+        x = int(min(max(cx - crop_w / 2, 0), width - crop_w))
+        vf = f"crop={crop_w}:{height}:{x}:0,scale=1080:1920,setsar=1"
+    else:  # already vertical
+        vf = "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1"
+    if captions:
+        ass = out.with_suffix(".ass")
+        write_captions(words_in(segments, start, end), start, ass)
+        vf += f",ass={ass.as_posix()}"
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{start:.3f}", "-to", f"{end:.3f}", "-i", str(video),
+         "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "160k",
+         "-movflags", "+faststart", str(out)],
+        check=True,
+    )
+
+
+def keep_intervals(segments: list[Segment], drop_ids: set[int], duration: float,
+                   pad_before: float = 0.15, pad_after: float = 0.3, max_gap: float = 0.5) -> list[tuple[float, float]]:
+    """Speech we keep, padded, with silences longer than max_gap removed."""
+    spans = []
+    for s in segments:
+        if s.id in drop_ids:
+            continue
+        # Split inside a segment too, wherever there's a long pause between words.
+        words = s.words or [Word(s.start, s.end, s.text)]
+        a = words[0].start
+        for prev, w in zip(words, words[1:]):
+            if w.start - prev.end > max_gap:
+                spans.append((a, prev.end))
+                a = w.start
+        spans.append((a, words[-1].end))
+    merged: list[tuple[float, float]] = []
+    for a, b in sorted(spans):
+        a, b = max(a - pad_before, 0), min(b + pad_after, duration)
+        if merged and a - merged[-1][1] <= max_gap:
+            merged[-1] = (merged[-1][0], max(b, merged[-1][1]))
+        else:
+            merged.append((a, b))
+    return merged
+
+
+def render_longform(video: Path, intervals: list[tuple[float, float]], out: Path, workdir: Path) -> None:
+    expr = "+".join(f"between(t,{a:.3f},{b:.3f})" for a, b in intervals)
+    script = workdir / "longform_filter.txt"
+    script.write_text(
+        f"[0:v]select='{expr}',setpts=N/FRAME_RATE/TB[v];"
+        f"[0:a]aselect='{expr}',asetpts=N/SR/TB[a]"
+    )
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(video), "-filter_complex_script", str(script),
+         "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+         "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out)],
+        check=True,
+    )

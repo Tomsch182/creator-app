@@ -10,6 +10,8 @@
   };
   window.DCLogic = DCLogic;
 
+  var reuse = null; // existing <video> elements by src, kept across renders so playback isn't reset
+
   var ONE = /^\{\{\s*([^}]+?)\s*\}\}$/;
   var ANY = /\{\{\s*([^}]+?)\s*\}\}/g;
 
@@ -63,6 +65,10 @@
       if (interp(src.getAttribute('value') || '', scope)) renderChildren(src, out, scope, key);
       return;
     }
+    if (tag === 'video' && reuse) {
+      var vsrc = interp(src.getAttribute('data-src') || '', scope);
+      if (vsrc && reuse[vsrc]) { out.appendChild(reuse[vsrc]); delete reuse[vsrc]; return; }
+    }
     var el = src.namespaceURI && src.namespaceURI !== 'http://www.w3.org/1999/xhtml'
       ? document.createElementNS(src.namespaceURI, src.tagName)
       : document.createElement(tag);
@@ -71,6 +77,7 @@
     for (var a = 0; a < src.attributes.length; a++) {
       var at = src.attributes[a], name = at.name, raw = at.value;
       if (name.indexOf('hint-') === 0) continue;
+      if (name === 'data-src') name = 'src'; // templates use data-src so the hidden template itself loads nothing
       var val = raw.indexOf('{{') >= 0 ? interp(raw, scope) : raw;
       if (/^on[a-z]+$/i.test(name)) {
         if (typeof val !== 'function') continue;
@@ -109,9 +116,12 @@
       var active = document.activeElement, k = active && active.getAttribute && active.getAttribute('data-k');
       var selS, selE;
       try { selS = active.selectionStart; selE = active.selectionEnd; } catch (e) {}
+      reuse = {};
+      root.querySelectorAll('video').forEach(function (v) { reuse[v.getAttribute('src')] = v; });
       var frag = document.createDocumentFragment();
       renderChildren(tpl.content, frag, { vars: inst.renderVals() }, 'r');
       root.replaceChildren(frag);
+      reuse = null;
       if (k) {
         var n = root.querySelector('[data-k="' + k + '"]');
         if (n) { n.focus({ preventScroll: true }); try { if (selS != null) n.setSelectionRange(selS, selE); } catch (e) {} }

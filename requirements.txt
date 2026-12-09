@@ -1,0 +1,3 @@
+anthropic>=0.70
+faster-whisper>=1.1
+opencv-python-headless>=4.9,<5  # 5.x dropped Haar cascades
