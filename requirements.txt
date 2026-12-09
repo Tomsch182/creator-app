@@ -1,3 +1,4 @@
 anthropic>=0.70
 faster-whisper>=1.1
+av<19  # faster-whisper 1.2.1 passes metadata_errors, which av 19 removed
 opencv-python-headless>=4.9,<5  # 5.x dropped Haar cascades
