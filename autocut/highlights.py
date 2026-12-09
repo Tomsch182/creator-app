@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .transcribe import FILLERS, Segment, Sentence, Word, bare, is_filler, sentences
+from . import cancel
 
 MODEL = "claude-opus-5-5"
 
@@ -261,6 +262,8 @@ def plan_with_claude(sents: list[Sentence], n: int, min_s: float, max_s: float, 
         output_config={"effort": "high", "format": {"type": "json_schema", "schema": SCHEMA}},
         messages=[{"role": "user", "content": content}],
     ) as stream:
+        for _ in stream:      # Cancel stops waiting for the answer (closing the stream ends the request)
+            cancel.check()
         msg = stream.get_final_message()
     if msg.stop_reason == "refusal":
         raise RuntimeError(f"Claude declined: {msg.stop_details}")

@@ -31,6 +31,7 @@ from urllib.parse import parse_qs, unquote, urlencode, urlparse
 from . import describe, growth, social
 from .pipeline import options_from, run_many
 from .render import IMAGE_EXT
+from . import cancel
 
 ROOT = Path(__file__).resolve().parent.parent          # repo folder: index.html, support.js
 LIBRARY = ROOT / "library"
@@ -94,8 +95,9 @@ class LocalBackend:
         self.queue.put(job_id)
 
     def start(self) -> None:
+        cancel.install()
         recover()
-        threading.Thread(target=self.run_worker, daemon=True).start()
+        threading.Thread(target=self.run_worker, name=cancel.WORKER_NAME, daemon=True).start()
 
     def run_worker(self) -> None:
         while True:
@@ -151,53 +153,110 @@ def all_jobs() -> list[dict]:
 
 def process_job(job_id: str) -> None:
     try:
-        job = load(job_id)
-        opts = options_from(job["options"])
-        d = LIBRARY / job_id
-        now = time.time()
-        update(job_id, status="running", step=1, step_label="Transcribing", step_pct=0, step_started=now, started=now)
-        videos = [(d / s["file"], s["name"]) for s in sources(job)]
-        last = {"step": 1, "label": "Transcribing", "pct": 0, "at": 0.0}
-
-        def progress(step, label, frac=None):
-            """How far the current step is (0-100), saved at most every second or so, plus every step change."""
-            pct = None if frac is None else max(0, min(100, int(frac * 100)))
-            new_step = step != last["step"]
-            if not new_step and label == last["label"] and (pct is None or pct == last["pct"] or time.time() - last["at"] < 1):
-                return
-            patch = {"step": step, "step_label": label}
-            if pct is not None or new_step:
-                patch["step_pct"] = pct
-            if new_step:
-                patch["step_started"] = time.time()
-            last.update(step=step, label=label, pct=pct if pct is not None else last["pct"], at=time.time())
-            update(job_id, **patch)
-
-        result = run_many(videos, d, opts, progress, music=music_file())
-        for dr in result["drafts"]:
-            dr.update(status="pending", priv="")
-        update(job_id, step=5, step_label="Writing descriptions and hashtags", step_pct=None, step_started=time.time())
-        for dr in result["drafts"]:
-            dr.setdefault("picker", result.get("plan_source"))
-        copy = write_copy(result["drafts"], d)
-        for dr in result["drafts"]:   # teasers keep the call to action, whatever the texts say
-            cta = (dr.get("cta") or "").strip()
-            if cta:
-                for k in ("caption", "description"):
-                    if dr.get(k) is not None and cta.lower() not in str(dr.get(k)).lower():
-                        dr[k] = (str(dr.get(k) or "").rstrip() + "\n\n" + cta).strip()
-        for dr in result["drafts"]:   # YouTube chapters on the long-form, on the edited timeline
-            if dr.get("chapters") and dr.get("description") is not None and "0:00" not in dr["description"]:
-                dr["description"] = (dr["description"].rstrip() + "\n\n" + dr["chapters"]).strip()
-        result.update(copy_source=copy["source"], copy_note=copy["note"])
-        BACKEND.files_written()
-        update(job_id, status="done", step=6, step_label="Done", finished=time.time(), **result)
+        if load(job_id).get("status") != "queued":   # cancelled (or deleted) while it waited, or queued twice
+            return
+    except KeyError:
+        return
+    cancel.begin(job_id)
+    try:
+        cut_job(job_id)
+    except cancel.Cancelled:
+        stopped(job_id)
     except Exception as e:  # show the error in the app instead of dying
-        traceback.print_exc()
-        msg = str(e) if isinstance(e, RuntimeError) else f"{type(e).__name__}: {e}"
-        if getattr(e, "stderr", None):
-            msg = "ffmpeg failed: " + str(e.stderr).strip()[-400:]
-        update(job_id, status="error", error=msg[:500])
+        if cancel.wanted(job_id):     # a killed ffmpeg fails with an error; that's the cancel, not a fault
+            stopped(job_id)
+        else:
+            traceback.print_exc()
+            msg = str(e) if isinstance(e, RuntimeError) else f"{type(e).__name__}: {e}"
+            if getattr(e, "stderr", None):
+                msg = "ffmpeg failed: " + str(e.stderr).strip()[-400:]
+            update(job_id, status="error", error=msg[:500])
+    finally:
+        cancel.end(job_id)
+
+
+def stopped(job_id: str) -> None:
+    """A cancelled cut: remove what it made so far, keep the uploaded videos (and finished transcripts, so Try again
+    skips that part) and mark the job cancelled."""
+    print(f"Cancelled {job_id}.")
+    try:
+        job = load(job_id)
+    except KeyError:
+        return
+    clean_partial(job)
+    update(job_id, status="cancelled", step=0, step_label="Cancelled", step_pct=None, error="", drafts=[],
+           cancelled=time.time())
+
+
+def clean_partial(job: dict) -> None:
+    d = LIBRARY / job["id"]
+    keep = {"job.json"} | {s["file"] for s in sources(job)}
+    for attempt in range(5):     # Windows: a just-killed ffmpeg can hold its file for a moment
+        left = False
+        for f in list(d.iterdir()) if d.exists() else []:
+            if f.name in keep:
+                continue
+            if f.is_dir():
+                for g in sorted(f.rglob("*"), key=lambda x: len(x.parts), reverse=True):
+                    if g.name == "transcript.json":
+                        continue
+                    with contextlib.suppress(OSError):
+                        g.unlink() if g.is_file() else g.rmdir()
+                    left = left or g.exists()
+            else:
+                with contextlib.suppress(OSError):
+                    f.unlink()
+                left = left or f.exists()
+        if not left:
+            return
+        time.sleep(0.5)
+
+
+def cut_job(job_id: str) -> None:
+    job = load(job_id)
+    opts = options_from(job["options"])
+    d = LIBRARY / job_id
+    now = time.time()
+    update(job_id, status="running", step=1, step_label="Transcribing", step_pct=0, step_started=now, started=now)
+    videos = [(d / s["file"], s["name"]) for s in sources(job)]
+    last = {"step": 1, "label": "Transcribing", "pct": 0, "at": 0.0}
+
+    def progress(step, label, frac=None):
+        """How far the current step is (0-100), saved at most every second or so, plus every step change."""
+        cancel.check()
+        pct = None if frac is None else max(0, min(100, int(frac * 100)))
+        new_step = step != last["step"]
+        if not new_step and label == last["label"] and (pct is None or pct == last["pct"] or time.time() - last["at"] < 1):
+            return
+        patch = {"step": step, "step_label": label}
+        if pct is not None or new_step:
+            patch["step_pct"] = pct
+        if new_step:
+            patch["step_started"] = time.time()
+        last.update(step=step, label=label, pct=pct if pct is not None else last["pct"], at=time.time())
+        update(job_id, **patch)
+
+    result = run_many(videos, d, opts, progress, music=music_file())
+    for dr in result["drafts"]:
+        dr.update(status="pending", priv="")
+    cancel.check()
+    update(job_id, step=5, step_label="Writing descriptions and hashtags", step_pct=None, step_started=time.time())
+    for dr in result["drafts"]:
+        dr.setdefault("picker", result.get("plan_source"))
+    copy = write_copy(result["drafts"], d)
+    for dr in result["drafts"]:   # teasers keep the call to action, whatever the texts say
+        cta = (dr.get("cta") or "").strip()
+        if cta:
+            for k in ("caption", "description"):
+                if dr.get(k) is not None and cta.lower() not in str(dr.get(k)).lower():
+                    dr[k] = (str(dr.get(k) or "").rstrip() + "\n\n" + cta).strip()
+    for dr in result["drafts"]:   # YouTube chapters on the long-form, on the edited timeline
+        if dr.get("chapters") and dr.get("description") is not None and "0:00" not in dr["description"]:
+            dr["description"] = (dr["description"].rstrip() + "\n\n" + dr["chapters"]).strip()
+    result.update(copy_source=copy["source"], copy_note=copy["note"])
+    cancel.check()
+    BACKEND.files_written()
+    update(job_id, status="done", step=6, step_label="Done", finished=time.time(), **result)
 
 
 def sources(job: dict) -> list[dict]:
@@ -262,7 +321,10 @@ def rewrite_copy(job_id: str) -> None:
 def recover() -> None:
     """Jobs interrupted by closing the app go back in the queue."""
     for job in reversed(all_jobs()):
-        if job.get("status") in ("queued", "running"):
+        if job.get("status") == "cancelling":       # the app closed while it was stopping
+            clean_partial(job)
+            update(job["id"], status="cancelled", step=0, step_label="Cancelled", step_pct=None, drafts=[])
+        elif job.get("status") in ("queued", "running"):
             update(job["id"], status="queued", step=0, step_label="Waiting")
             BACKEND.enqueue(job["id"])
 
@@ -821,8 +883,14 @@ class Handler(BaseHTTPRequestHandler):
                 job = update(m.group(1), rewriting=True)
                 threading.Thread(target=rewrite_copy, args=(m.group(1),), daemon=True).start()
                 return self.send_json(job)
+            m = re.fullmatch(r"/api/jobs/([^/]+)/cancel", path)
+            if m:
+                return self.cancel_job(m.group(1))
             m = re.fullmatch(r"/api/jobs/([^/]+)/retry", path)
             if m:
+                if load(m.group(1)).get("status") in ("queued", "running", "cancelling", "uploading"):
+                    return self.fail(409, "already under way")
+                cancel.forget(m.group(1))
                 job = update(m.group(1), status="queued", step=0, step_label="Waiting", error="")
                 BACKEND.enqueue(job["id"])
                 return self.send_json(job)
@@ -876,13 +944,41 @@ class Handler(BaseHTTPRequestHandler):
             if not m:
                 return self.fail(404, "not found")
             job_dir(m.group(1))
-            if load(m.group(1)).get("status") == "running":
+            if load(m.group(1)).get("status") in ("running", "cancelling"):
                 return self.fail(409, "still processing")
             BACKEND.delete(m.group(1))
             BACKEND.files_written()
             self.send_json({"ok": True})
         except KeyError:
             self.fail(404, "not found")
+
+    def cancel_job(self, job_id: str):
+        """Stop a cut. Running: kill its ffmpegs now; the worker winds down, cleans up and marks it cancelled (the
+        job shows "cancelling" until then, usually a second or two; up to a minute if a Claude answer is on its way).
+        Waiting: marked cancelled straight away. Still uploading: the upload is dropped and the job deleted."""
+        with _lock:
+            job = load(job_id)
+            st = job.get("status")
+            if st == "uploading":
+                for _ in range(6):   # Windows: the piece being written may hold its file for a moment
+                    try:
+                        BACKEND.delete(job_id)
+                        break
+                    except FileNotFoundError:
+                        break
+                    except OSError:
+                        time.sleep(0.5)
+                BACKEND.files_written()
+                return self.send_json({"id": job_id, "status": "deleted"})
+            if st not in ("queued", "running"):
+                return self.send_json(job)    # finished or already stopped; nothing to do
+            running = cancel.request(job_id)
+            if running or st == "running":
+                job.update(status="cancelling", step_label="Cancelling")
+            else:
+                job.update(status="cancelled", step=0, step_label="Cancelled", step_pct=None, cancelled=time.time())
+            save(job)
+        return self.send_json(job)
 
     def delete_draft(self, job_id: str, draft_id: str):
         """Removes one draft and its video file from this computer. Posts already on a platform stay there."""

@@ -18,6 +18,8 @@ import subprocess
 from collections import Counter
 from pathlib import Path
 
+from . import cancel
+
 MODEL = "claude-opus-5-5"
 
 # Platform limits (Dec 2026). Instagram allows only 5 hashtags per post since Dec 2025.
@@ -221,6 +223,8 @@ def write_with_claude(items: list[dict], prefs: dict) -> dict[str, dict]:
         output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
         messages=[{"role": "user", "content": content}],
     ) as stream:
+        for _ in stream:      # Cancel stops waiting for the answer (closing the stream ends the request)
+            cancel.check()
         msg = stream.get_final_message()
     if msg.stop_reason == "refusal":
         raise RuntimeError(f"Claude declined: {msg.stop_details}")
