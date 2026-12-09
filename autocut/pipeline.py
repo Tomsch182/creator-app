@@ -186,6 +186,7 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
         drafts.append({
             "id": f"s{i}", "kind": "Short", "file": fname, "seconds": round(clip.end - clip.start, 1),
             "start": round(clip.start, 2), "end": round(clip.end, 2), "source": src.name,
+            "source_index": sources.index(src),
             "title": clip.title, "caption": clip.hook, "reason": clip.reason, "picker": src.plan_source,
         })
 
