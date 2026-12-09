@@ -162,7 +162,8 @@ def volume_of(v) -> int:
 
 
 def bed_lufs(volume: int) -> float:
-    return round(-46 + 0.4 * volume_of(volume), 1)        # 10 -> -42, 20 -> -38, 35 -> -32, 50 -> -26, 70 -> -18
+    return round(max(-50 + 0.6 * volume_of(volume), -50) if volume_of(volume) <= 20 else min(-38 + 0.8 * (volume_of(volume) - 20), -10), 1)
+    # 10 -> -44, 20 -> -38 (default), 35 -> -26, 50 -> -14, 70 -> -10: clearly louder steps above the default
 
 _dl_lock = threading.Lock()
 _state = {"busy": False, "error": "", "done": 0}

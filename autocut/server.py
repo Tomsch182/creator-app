@@ -73,16 +73,28 @@ class LocalBackend:
         self.queue: "queue.Queue[str]" = queue.Queue()
 
     def read(self, job_id: str) -> dict | None:
-        try:
-            return json.loads((LIBRARY / job_id / "job.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
+        f = LIBRARY / job_id / "job.json"
+        for attempt in range(5):     # Windows: a read can fail for a moment while another thread replaces the file
+            try:
+                return json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                if not (LIBRARY / job_id).is_dir():
+                    return None
+                time.sleep(0.05 * (attempt + 1))
+        return None
 
     def write(self, job: dict) -> None:
         d = LIBRARY / job["id"]
         tmp = d / "job.json.tmp"
         tmp.write_text(json.dumps(job, indent=1), encoding="utf-8")
-        os.replace(tmp, d / "job.json")
+        for attempt in range(5):     # Windows refuses the swap while a reader has job.json open; try again shortly
+            try:
+                os.replace(tmp, d / "job.json")
+                return
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
 
     def list(self) -> list[dict]:
         jobs = []

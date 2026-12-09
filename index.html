@@ -1404,7 +1404,15 @@ class Component extends DCLogic {
         doDelete: function () {
           if (!d.live) { self.setDraft(d.id, { gone: true }); self.setState({ confirmDel: null }); return; }
           self.api('DELETE', 'api/jobs/' + d.jobId + '/drafts/' + d.draftId).then(function (job) { self.putJob(job); self.setState({ confirmDel: null }); })
-            .catch(function (e) { self.setState({ delErr: 'Could not delete: ' + e.message }); });
+            .catch(function (e) {
+              // "not found": this page was out of date (deleted elsewhere, or the app restarted). Reload the list; if
+              // the video is already gone that's what was wanted, otherwise try once more.
+              self.refreshJobs(false).then(function () {
+                var j = self.state.jobs.filter(function (x) { return x.id === d.jobId; })[0];
+                if (!j || !(j.drafts || []).some(function (x) { return x.id === d.draftId; })) { self.setState({ confirmDel: null }); return; }
+                return self.api('DELETE', 'api/jobs/' + d.jobId + '/drafts/' + d.draftId).then(function (job) { self.putJob(job); self.setState({ confirmDel: null }); });
+              }).catch(function (e2) { self.setState({ delErr: 'Could not delete: ' + (e2 || e).message }); });
+            });
         },
         doDeleteAll: function () {
           if (!d.live) { list.forEach(function (x) { self.setDraft(x.id, { gone: true }); }); self.setState({ confirmDel: null }); return; }
