@@ -1015,7 +1015,7 @@ class Component extends DCLogic {
       { title: 'Editing', rows: [
         seg('edit', 'Editing style', 'Today the long-form cuts every pause over half a second, plus retakes when Claude picks.', [['tight', 'Tight and fast'], ['natural', 'Natural'], ['light', 'Light touch']], soon),
         seg('language', 'Spoken language', 'Setting it avoids wrong guesses on short or noisy clips.', LANGS),
-        seg('model', 'Transcription', 'Accurate is slower and downloads a bigger speech model (about 1.5 GB) the first time.', [['base', 'Fast'], ['small', 'Balanced'], ['medium', 'Accurate']])
+        seg('model', 'Transcription', 'Bigger models hear more accurately, and download once the first time (Accurate about 1.5 GB, Best about 3 GB). Best needs a graphics card to be quick.', [['base', 'Fast'], ['small', 'Balanced'], ['medium', 'Accurate'], ['large-v3', 'Best']])
       ] },
       { title: 'Several videos and videos without talking', desc: 'Videos with little or no talking are cut by what happens on screen: movement, scene changes and how lively the sound is. When you upload several at once, the long-form joins them in the order you picked.', rows: [
         sw('combine', 'Highlight reel', 'With several videos, also make one short with a few seconds from each.'),
