@@ -752,6 +752,7 @@ class Component extends DCLogic {
     try { window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', function () { self.applyTheme(self.state.set.theme); self.setState({}); }); } catch (e) {}
     fetch('api/health', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (h) {
       if (!h || !h.ok) return;
+      self.watchBuild(h.build);
       var saved = null;
       try { saved = JSON.parse(localStorage.getItem('creatorapp.answers') || 'null'); } catch (e) {}
       var patch = { live: true, cloud: !!h.cloud, hasKey: h.claude_key, musicName: h.music || '', pairCode: h.pair_code || '', lanAddr: (h.lan || []).join(', '), screen: q0.get('screen') || 'upload' };
@@ -934,6 +935,22 @@ class Component extends DCLogic {
       var body = self.pendingPatch[key]; delete self.pendingPatch[key];
       self.api('POST', 'api/jobs/' + jobId + '/drafts/' + draftId, body).catch(function () {});
     }, delay || 0);
+  }
+  watchBuild(build) {
+    // The phone app keeps this page open for days. When the app on the PC is updated, reload it (when the user
+    // comes back to it, or within a minute), unless an upload or an unsaved edit would be lost.
+    var self = this;
+    if (!build) return;
+    var check = function () {
+      if (document.hidden) return;
+      fetch('api/health', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (h) {
+        var ed = self.state.editing || {};
+        var busy = self.state.uploading || Object.keys(self.pendingPatch || {}).length || Object.keys(ed).some(function (k) { return ed[k]; });
+        if (h && h.build && h.build !== build && !busy) location.reload();
+      }).catch(function () {});
+    };
+    document.addEventListener('visibilitychange', check);
+    setInterval(check, 60000);
   }
   loadGrowth() {
     var self = this;
