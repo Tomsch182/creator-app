@@ -97,6 +97,8 @@ def worker() -> None:
         except Exception as e:  # show the error in the app instead of dying
             traceback.print_exc()
             msg = str(e) if isinstance(e, RuntimeError) else f"{type(e).__name__}: {e}"
+            if getattr(e, "stderr", None):
+                msg = "ffmpeg failed: " + str(e.stderr).strip()[-400:]
             update(job_id, status="error", error=msg[:500])
 
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -61,7 +62,7 @@ PlayResY: 1920
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,DejaVu Sans,78,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,1,0,0,0,100,100,0,0,1,6,2,2,60,60,520,1
+Style: Default,{font},78,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,1,0,0,0,100,100,0,0,1,6,2,2,60,60,520,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -71,7 +72,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         chunk = words[i:i + per_line]
         text = " ".join(w.text for w in chunk).upper().replace("{", "(").replace("}", ")")
         lines.append(f"Dialogue: 0,{_ass_time(chunk[0].start - offset)},{_ass_time(chunk[-1].end - offset)},Default,,0,0,0,,{text}")
-    path.write_text(header + "\n".join(lines) + "\n")
+    font = "Arial" if os.name == "nt" else "DejaVu Sans"
+    path.write_text(header.replace("{font}", font) + "\n".join(lines) + "\n", encoding="utf-8")
 
 
 def words_in(segments: list[Segment], start: float, end: float) -> list[Word]:
@@ -91,12 +93,14 @@ def render_short(video: Path, clip: Clip, segments: list[Segment], out: Path, ca
     if captions:
         ass = out.with_suffix(".ass")
         write_captions(words_in(segments, start, end), start, ass)
-        vf += f",ass={ass.as_posix()}"
+        # Filter arguments treat ':' as a separator, so a Windows path like C:/... breaks the ass filter.
+        # Run ffmpeg from the clip's folder and give the subtitle file by bare name instead.
+        vf += f",ass={ass.name}"
     subprocess.run(
-        ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{start:.3f}", "-to", f"{end:.3f}", "-i", str(video),
+        ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{start:.3f}", "-to", f"{end:.3f}", "-i", str(Path(video).resolve()),
          "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "160k",
-         "-movflags", "+faststart", str(out)],
-        check=True,
+         "-movflags", "+faststart", out.name],
+        check=True, cwd=out.resolve().parent, capture_output=True, text=True,
     )
 
 
