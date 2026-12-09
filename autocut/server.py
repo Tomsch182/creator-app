@@ -314,8 +314,16 @@ def add_job_music(job_id: str, drafts: list[dict], d: Path, opts) -> None:
     for dr in drafts:
         if opts.music_where == "silent" and dr.get("speech", True):
             continue
+        pick = dr.get("music_pick") or ""
+        this = choice
+        if choice == "auto" and pick == "none":       # Claude: the clip's own sound should carry it
+            dr["music"] = {"track": "", "name": ""}
+            dr["music_note"] = "Left without music: " + (dr.get("music_reason") or "its own sound carries it") + "."
+            continue
+        if choice == "auto" and pick in music.BY_ID and pick not in used:
+            this = "lib:" + pick                       # the track Claude picked from what the video shows
         try:
-            music_choice(dr, choice, d, job_volume(opts.__dict__), used)
+            music_choice(dr, this, d, job_volume(opts.__dict__), used)
             used.add((dr.get("music") or {}).get("track", "")[4:])
         except Exception as e:
             traceback.print_exc()

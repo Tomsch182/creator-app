@@ -1339,7 +1339,7 @@ class Component extends DCLogic {
       var moodName = d.live && d.server.mood && mLib && mLib.moods ? mLib.moods[d.server.mood] : '';
       var musicHint = mBusy ? 'Mixing the new music…' : mErr ? 'Could not change the music: ' + mErr : (d.live && d.server.music_note) ? d.server.music_note
         : mPosted ? 'Already posted, so the music stays as it is.' : mShared ? 'A repost uses this same video, so the music stays as it is.'
-        : /^lib:/.test(mInfo.track || '') ? (moodName ? 'Mood: ' + moodName + '. ' : '') + 'Free public-domain track, no credit needed.'
+        : /^lib:/.test(mInfo.track || '') ? (d.server.music_reason && d.server.music_pick === mInfo.track.slice(4) ? 'Picked for this video: ' + d.server.music_reason + '. ' : moodName ? 'Mood: ' + moodName + '. ' : '') + 'Free public-domain track, no credit needed.'
         : moodName ? 'Mood Claude picked: ' + moodName + '.' : '';
       return {
         showMusic: !!d.live, musicOpts: musicOpts, musicVal: mInfo.track || '', musicLocked: mBusy || mPosted || mShared,
