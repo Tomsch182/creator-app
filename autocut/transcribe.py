@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import re
 import subprocess
 from dataclasses import asdict, dataclass
@@ -90,23 +91,114 @@ def _cuda_ready() -> bool:
     return ok
 
 
-def _model(size: str):
+# Windows can't make the symlinks huggingface_hub likes; it copies instead, which is fine. Don't warn about it.
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+# The newer "xet" transfer has been seen to hang for good on a home connection (behind a VPN); the plain download
+# is fine for files this size.
+os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+STALL_SECONDS = 90
+_DOWNLOADS: dict = {}
+
+MODEL_MB = {"tiny": 75, "base": 145, "small": 484, "medium": 1530, "large-v2": 3090, "large-v3": 3090,
+            "large": 3090, "distil-large-v3": 1510, "turbo": 1620, "large-v3-turbo": 1620}
+
+
+def model_path(size: str, on_download=None) -> str:
+    """The speech model on disk. The first time a size is used it is downloaded (75 MB to 3 GB); on_download(0..1)
+    follows the download by watching the files grow, since huggingface_hub reports nothing we can hook into."""
+    from faster_whisper.utils import download_model
+
+    try:
+        return download_model(size, local_files_only=True)
+    except Exception:
+        pass
+    import threading
+
+    from huggingface_hub import constants
+    from faster_whisper.utils import _MODELS as REPOS
+
+    repo = REPOS.get(size, size)
+    folder = Path(constants.HF_HUB_CACHE) / ("models--" + repo.replace("/", "--"))
+    expect = MODEL_MB.get(size, 500) * 1024 * 1024
+
+    def on_disk() -> int:
+        try:
+            return sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
+        except OSError:
+            return 0
+
+    job = _DOWNLOADS.get(size)
+    if job is None or not job["thread"].is_alive():
+        # Runs in its own thread and keeps going in the background if this job gives up waiting for it, so the
+        # next job finds the model ready. Left-over pieces of earlier broken downloads don't count as progress.
+        job = {"result": {}, "base": on_disk()}
+
+        def fetch(result=job["result"]):
+            try:
+                result["path"] = download_model(size)
+            except Exception as e:
+                result["error"] = e
+
+        job["thread"] = threading.Thread(target=fetch, daemon=True)
+        job["thread"].start()
+        _DOWNLOADS[size] = job
+    result, base = job["result"], job["base"]
+    t = job["thread"]
+    began = time.time()
+    last, last_change = -1, began
+    report = on_download or (lambda f: None)
+    report(0.0)
+    while t.is_alive():
+        t.join(1.0)
+        got = max(on_disk() - base, 0)
+        if got != last:
+            last, last_change = got, time.time()
+        try:
+            report(min(got / expect, 0.99))
+        except Exception:
+            pass
+        waited = time.time() - began
+        if time.time() - last_change > STALL_SECONDS:
+            break   # stuck
+        if waited > 60 and got / waited * 600 < expect - got:
+            break   # more than about 10 more minutes at this speed: don't hold the job up for it
+    if "path" in result:
+        report(1.0)
+        return result["path"]
+    # Stuck or failed: use a smaller model that is already on this computer rather than wait forever.
+    for other in ("small", "base", "medium", "tiny", "large-v3"):
+        if other == size:
+            continue
+        try:
+            path = download_model(other, local_files_only=True)
+        except Exception:
+            continue
+        print(f"The {size} speech model isn't downloaded yet ({result.get('error') or 'slow or stalled download'}); "
+              f"using {other}, which is already on this computer. The download carries on in the background.")
+        return path
+    raise RuntimeError(f"Couldn't download the speech model ({size}). Check the internet connection (a VPN can "
+                       "block it) and try again.")
+
+
+def _model(size: str, on_download=None):
     from faster_whisper import WhisperModel
 
-    if size in _MODELS:
-        return _MODELS[size]
+    # Keyed by the files actually loaded: a job that fell back to a smaller model doesn't pin later jobs to it.
+    path = model_path(size, on_download)
+    if path in _MODELS:
+        return _MODELS[path]
     model = None
     if _GPU.get("ok", True) and _cuda_ready():
         try:
-            model = WhisperModel(size, device="cuda", compute_type="float16")
+            model = WhisperModel(path, device="cuda", compute_type="float16")
             model._on_gpu = True
         except Exception as e:
             print(f"Couldn't use the graphics card for transcription ({e}); using the processor.")
             model = None
     if model is None:
-        model = WhisperModel(size, device="cpu", compute_type="int8", cpu_threads=max(os.cpu_count() or 4, 4))
+        model = WhisperModel(path, device="cpu", compute_type="int8", cpu_threads=max(os.cpu_count() or 4, 4))
         model._on_gpu = False
-    _MODELS[size] = model
+    _MODELS[path] = model
     return model
 
 
@@ -114,10 +206,16 @@ def _on_gpu(model) -> bool:
     return getattr(model, "_on_gpu", False)
 
 
-def _gpu_unproven(model) -> bool:
-    """The first GPU run is consumed eagerly so a missing CUDA library shows up here (and falls back) rather than
-    halfway through the progress loop."""
-    return _on_gpu(model) and not _GPU.get("ok")
+def _peek(segs):
+    """Work out the first segment now, so a missing CUDA library shows up inside the try below (and falls back to
+    the processor) instead of halfway through the progress loop. The rest still streams, with progress."""
+    import itertools
+    it = iter(segs)
+    try:
+        first = next(it)
+    except StopIteration:
+        return iter(())
+    return itertools.chain([first], it)
 
 
 def device_label() -> str:
@@ -126,8 +224,9 @@ def device_label() -> str:
 
 
 def transcribe(video: Path, workdir: Path, model_size: str = "small", language: str | None = None,
-               on_progress=None) -> list[Segment]:
-    """on_progress(fraction) is called as the speech is worked through (0..1)."""
+               on_progress=None, on_download=None) -> list[Segment]:
+    """on_progress(fraction) is called as the speech is worked through (0..1); on_download(fraction) while the
+    speech model is downloaded, the first time a model size is used."""
     cache = workdir / "transcript.json"
     if cache.exists():
         raw = json.loads(cache.read_text())
@@ -139,21 +238,21 @@ def transcribe(video: Path, workdir: Path, model_size: str = "small", language: 
         return []
     extract_audio(video, wav)
 
-    model = _model(model_size)
+    model = _model(model_size, on_download)
     # Pass the samples, not the path: faster-whisper's own decoder (PyAV) breaks with av>=19.
     # The prompt nudges Whisper to write down "ähm"/"um" instead of silently dropping them, so the editor can cut them.
     prompt = _FILLER_PROMPT.get((language or "").lower()[:2], _FILLER_PROMPT[""])
     try:
         segs, info = model.transcribe(load_wav(wav), language=language, word_timestamps=True, vad_filter=True,
                                       initial_prompt=prompt)
-        segs = list(segs) if _gpu_unproven(model) else segs
+        segs = _peek(segs) if _on_gpu(model) else segs
     except Exception as e:
         if not _on_gpu(model):
             raise
         print(f"Graphics card transcription failed ({e}); using the processor instead.")
         _MODELS.clear()
         _GPU["ok"] = False
-        model = _model(model_size)
+        model = _model(model_size, on_download)
         segs, info = model.transcribe(load_wav(wav), language=language, word_timestamps=True, vad_filter=True,
                                       initial_prompt=prompt)
     if _on_gpu(model):
