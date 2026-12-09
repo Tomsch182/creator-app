@@ -34,6 +34,7 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -89,12 +90,12 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
         // Uploads stop if the phone locks, so keep the screen on while the app is open.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        getWindow().setStatusBarColor(Color.parseColor("#0A0A0F"));
-        getWindow().setNavigationBarColor(Color.parseColor("#0A0A0F"));
+        getWindow().setStatusBarColor(Color.parseColor("#050505"));
+        getWindow().setNavigationBarColor(Color.parseColor("#050505"));
         prefs = getSharedPreferences("creator", MODE_PRIVATE);
 
         root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#0A0A0F"));
+        root.setBackgroundColor(Color.parseColor("#050505"));
         web = new WebView(this);
         setUpWeb();
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
@@ -578,17 +579,24 @@ public class MainActivity extends Activity {
         status = new LinearLayout(this);
         status.setOrientation(LinearLayout.VERTICAL);
         status.setGravity(Gravity.CENTER_HORIZONTAL);
-        status.setBackgroundColor(Color.parseColor("#0A0A0F"));
+        status.setBackgroundColor(Color.parseColor("#050505"));
         int pad = dp(28);
         status.setPadding(pad, dp(72), pad, pad);
         status.setClickable(true);
 
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.drawable.logo_mark);
+        mark.setAdjustViewBounds(true);
+        status.addView(mark, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(72)));
+
         TextView brand = new TextView(this);
         brand.setText("Creator App");
         brand.setTextSize(16);
-        brand.setTextColor(Color.parseColor("#C4B5FD"));
+        brand.setTextColor(Color.parseColor("#F5F5F2"));
         brand.setTypeface(Typeface.DEFAULT_BOLD);
-        status.addView(brand);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bl.topMargin = dp(14);
+        status.addView(brand, bl);
 
         spinner = new ProgressBar(this);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(44), dp(44));
@@ -597,7 +605,7 @@ public class MainActivity extends Activity {
 
         statusTitle = new TextView(this);
         statusTitle.setTextSize(24);
-        statusTitle.setTextColor(Color.parseColor("#F4F4F7"));
+        statusTitle.setTextColor(Color.parseColor("#F5F5F2"));
         statusTitle.setTypeface(Typeface.DEFAULT_BOLD);
         statusTitle.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, -2);
@@ -606,7 +614,7 @@ public class MainActivity extends Activity {
 
         statusText = new TextView(this);
         statusText.setTextSize(16);
-        statusText.setTextColor(Color.parseColor("#A6A6B8"));
+        statusText.setTextColor(Color.parseColor("#A3A3A3"));
         statusText.setLineSpacing(0, 1.25f);
         LinearLayout.LayoutParams xp = new LinearLayout.LayoutParams(-1, -2);
         xp.topMargin = dp(14);
@@ -627,11 +635,12 @@ public class MainActivity extends Activity {
         b.setText(label);
         b.setAllCaps(false);
         b.setTextSize(16);
-        b.setTextColor(primary ? Color.WHITE : Color.parseColor("#C4B5FD"));
+        b.setTextColor(primary ? Color.parseColor("#0A0A0A") : Color.parseColor("#D4FF3F"));
         if (primary) {
-            GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    new int[] { Color.parseColor("#7C3AED"), Color.parseColor("#DB2777") });
-            g.setCornerRadius(dp(14));
+            b.setTypeface(Typeface.DEFAULT_BOLD);
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(Color.parseColor("#D4FF3F"));
+            g.setCornerRadius(dp(12));
             b.setBackground(g);
         } else {
             b.setBackgroundColor(Color.TRANSPARENT);
