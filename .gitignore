@@ -6,3 +6,4 @@ samples/
 library/
 claude_key.txt
 social.json
+cloudflared/

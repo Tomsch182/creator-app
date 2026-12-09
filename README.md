@@ -36,6 +36,22 @@ python -m autocut.server
   platform.claude.com in the app's **Settings**. Each video costs a few cents of API use.
 - Everything is stored in the `library/` folder next to the app.
 
+## Use the phone app away from home (optional)
+
+The phone app connects straight to your computer over home Wi-Fi. To also reach it from anywhere (mobile data,
+another Wi-Fi), the app can run a free **Cloudflare Tunnel** on your own Cloudflare account:
+
+1. You need a domain in your Cloudflare account (any plan, including Free).
+2. Double-click `tunnel-setup.bat` and type the address to use, e.g. `app.example.com`. A browser opens once to sign in
+   to Cloudflare; pick the domain and click Authorize. The script creates the tunnel and the DNS record.
+3. Close the app's black window and start `start.bat` again. From now on the app starts the tunnel by itself.
+4. Open the phone app once on home Wi-Fi so it learns the address. Afterwards it uses Wi-Fi when the computer is
+   reachable there and the internet address otherwise, switching by itself.
+
+Safety: the tunnel only reaches a separate entrance (port 8766, this computer only) where pairing is switched off.
+Only phones that were paired on home Wi-Fi get in, with their long random key; the 6-digit code can't be tried from the
+internet. Tunnel log: `library/cloudflared.log`.
+
 ## How the cutting works (`autocut/`)
 
 ```
