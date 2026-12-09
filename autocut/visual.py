@@ -6,7 +6,6 @@ and ends clips on scene changes when one is close. It cannot tell a goal from a 
 """
 from __future__ import annotations
 
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -49,11 +48,8 @@ def _smooth(x: np.ndarray, n: int) -> np.ndarray:
 
 def grey_frames(video: Path) -> np.ndarray:
     """Tiny grey frames at FPS. ffmpeg applies phone rotation and handles variable frame rate itself."""
-    raw = subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", str(video), "-an", "-vf", f"fps={FPS},scale={SIZE}:{SIZE}",
-         "-pix_fmt", "gray", "-f", "rawvideo", "-"],
-        check=True, capture_output=True,
-    ).stdout
+    from .render import analysis_frames   # decodes on the graphics card when there is one
+    raw = analysis_frames(video, [], f"fps={FPS},scale={SIZE}:{SIZE}", "gray")
     n = len(raw) // (SIZE * SIZE)
     return np.frombuffer(raw[: n * SIZE * SIZE], dtype=np.uint8).reshape(n, SIZE, SIZE).astype(np.float32)
 
