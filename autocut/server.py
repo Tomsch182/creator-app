@@ -28,7 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
-from . import social
+from . import describe, social
 from .pipeline import Options, run
 
 ROOT = Path(__file__).resolve().parent.parent          # repo folder: index.html, support.js
@@ -38,10 +38,11 @@ STATIC = {"/": "index.html", "/index.html": "index.html", "/support.js": "suppor
           "/manifest.webmanifest": "manifest.webmanifest", "/icon-192.png": "icon-192.png",
           "/icon-512.png": "icon-512.png"}
 SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
-DRAFT_FIELDS = {"status", "title", "caption", "priv"}
+DRAFT_FIELDS = {"status", "title", "caption", "description", "hashtags", "priv"}
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi"}
 
 PAIR_FILE = LIBRARY / "pairing.json"
+VOICE_FILE = LIBRARY / "voice.json"
 # Cloud mode (for a future hosted version): nobody counts as "this computer"; every phone or browser must pair once, with the
 # code from CREATOR_PAIR_CODE.
 CLOUD = os.environ.get("CREATOR_CLOUD") == "1"
@@ -153,14 +154,67 @@ def process_job(job_id: str) -> None:
                      lambda step, label: update(job_id, step=step, step_label=label), name=job["name"])
         for dr in result["drafts"]:
             dr.update(status="pending", priv="")
+        update(job_id, step=5, step_label="Writing descriptions and hashtags")
+        for dr in result["drafts"]:
+            dr.setdefault("picker", result.get("plan_source"))
+        copy = write_copy(result["drafts"], d)
+        result.update(copy_source=copy["source"], copy_note=copy["note"])
         BACKEND.files_written()
-        update(job_id, status="done", step=5, step_label="Done", finished=time.time(), **result)
+        update(job_id, status="done", step=6, step_label="Done", finished=time.time(), **result)
     except Exception as e:  # show the error in the app instead of dying
         traceback.print_exc()
         msg = str(e) if isinstance(e, RuntimeError) else f"{type(e).__name__}: {e}"
         if getattr(e, "stderr", None):
             msg = "ffmpeg failed: " + str(e.stderr).strip()[-400:]
         update(job_id, status="error", error=msg[:500])
+
+
+def _read(f: Path) -> dict:
+    try:
+        v = json.loads(f.read_text(encoding="utf-8"))
+        return v if isinstance(v, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def load_voice() -> dict:
+    """How the texts should sound. The Settings screen (library/settings.json) wins over onboarding (voice.json)."""
+    v, st = _read(VOICE_FILE), _read(LIBRARY / "settings.json")
+    return {"about": str(st.get("channel") or v.get("about") or "")[:1000],
+            "tags": str(st.get("hashtags") or v.get("tags") or "")[:300],
+            "tone": str(st.get("titleTone") or ""), "emoji": st.get("emoji"),
+            "lang": str(st.get("textLang") or "video")}
+
+
+def write_copy(drafts: list[dict], d: Path) -> dict:
+    """Descriptions and hashtags never stop a finished cut: on any failure the drafts keep plain text."""
+    try:
+        return describe.add_copy(drafts, d, load_voice())
+    except Exception as e:
+        traceback.print_exc()
+        for dr in drafts:
+            dr.setdefault("description", ""), dr.setdefault("hashtags", "")
+        return {"source": "none", "note": f"{type(e).__name__}: {e}"[:300]}
+
+
+def rewrite_copy(job_id: str) -> None:
+    """Write the texts again (e.g. after adding a Claude key). Drafts already posted somewhere keep theirs."""
+    try:
+        job = load(job_id)
+        todo = [dr for dr in job["drafts"] if not dr.get("posts")]
+        copy = write_copy(todo, LIBRARY / job_id)
+        with _lock:
+            job = load(job_id)
+            new = {dr["id"]: dr for dr in todo}
+            for dr in job["drafts"]:
+                if dr["id"] in new and not dr.get("posts"):
+                    for k in ("title", "caption", "description", "hashtags", "copy_source"):
+                        dr[k] = new[dr["id"]].get(k, dr.get(k, ""))
+            job.update(copy_source=copy["source"], copy_note=copy["note"], rewriting=False)
+            save(job)
+    except Exception:
+        traceback.print_exc()
+        update(job_id, rewriting=False)
 
 
 def recover() -> None:
@@ -191,9 +245,10 @@ def poster() -> None:
             dr = next(d for d in job["drafts"] if d["id"] == draft_id)
             set_post(job_id, draft_id, platform, status="posting", error="", note="")
             res = social.publish(platform, LIBRARY / job_id / dr["file"], dr.get("title", ""),
-                                 dr.get("caption", ""), dr.get("kind") != "Long-form", float(dr.get("seconds") or 0))
+                                 dr.get("caption", ""), dr.get("kind") != "Long-form", float(dr.get("seconds") or 0),
+                                 dr.get("description", ""), dr.get("hashtags", ""))
             set_post(job_id, draft_id, platform, status="done", url=res.get("url", ""), note=res.get("note", ""),
-                     at=time.time())
+                     caption=res.get("caption", ""), at=time.time())
             print(f"Posted {draft_id} to {platform}: {res.get('url') or res.get('note')}")
         except Exception as e:
             if not isinstance(e, social.SocialError):
@@ -379,7 +434,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": True, "cloud": CLOUD,
                                       "pair_code": _pair["code"] if lan else "",
                                       "lan": [f"{ip}:{self.server.server_address[1]}" for ip in lan_addresses()] if lan else [],
-                                      "claude_key": bool(os.environ.get("ANTHROPIC_API_KEY"))})
+                                      "claude_key": bool(os.environ.get("ANTHROPIC_API_KEY")),
+                                      "voice": load_voice()})
             if path == "/api/jobs":
                 return self.send_json({"jobs": all_jobs()})
             if path == "/api/social":
@@ -515,6 +571,16 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     social.choose_account(m.group(1), int(self.read_json().get("index", -1)))
                 return self.send_json(social.status())
+            if path == "/api/voice":
+                body = self.read_json()
+                VOICE_FILE.write_text(json.dumps({"about": str(body.get("about", ""))[:1000],
+                                                  "tags": str(body.get("tags", ""))[:300]}), encoding="utf-8")
+                return self.send_json(load_voice())
+            m = re.fullmatch(r"/api/jobs/([^/]+)/copy", path)
+            if m:
+                job = update(m.group(1), rewriting=True)
+                threading.Thread(target=rewrite_copy, args=(m.group(1),), daemon=True).start()
+                return self.send_json(job)
             m = re.fullmatch(r"/api/jobs/([^/]+)/retry", path)
             if m:
                 job = update(m.group(1), status="queued", step=0, step_label="Waiting", error="")

@@ -235,7 +235,14 @@ main h1{font-size:26px !important}
 <sc-if value="{{d.isEditing}}" hint-placeholder-val="{{false}}">
 <div style="display: flex; flex-direction: column; gap: 8px">
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">Title<input value="{{d.title}}" onChange="{{d.onTitle}}"></label>
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">Caption<textarea rows="3" onChange="{{d.onCaption}}" value="{{d.caption}}"></textarea></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">Caption <span style="font-weight: 400; color: #71717A">Instagram, Facebook and TikTok</span><textarea rows="3" onChange="{{d.onCaption}}" value="{{d.caption}}"></textarea></label>
+<sc-if value="{{d.live}}" hint-placeholder-val="{{false}}">
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">Description <span style="font-weight: 400; color: #71717A">YouTube{{d.descWhere}}</span><textarea rows="4" onChange="{{d.onDesc}}" value="{{d.description}}"></textarea></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">Hashtags <span style="font-weight: 400; color: #71717A">separate with spaces; Instagram takes the first 5</span><input value="{{d.tags}}" onChange="{{d.onTags}}" placeholder="#topic #niche"></label>
+<details style="font-size: 13px"><summary style="cursor: pointer; font-weight: 500">What each platform gets</summary>
+<sc-for list="{{d.previews}}" as="pv" hint-placeholder-count="0"><div style="margin-top: 8px; padding: 8px 10px; background: #F4F4F5; border-radius: 8px"><strong>{{pv.name}}</strong> <span style="color: {{pv.countFg}}">{{pv.count}}</span><sc-if value="{{pv.title}}" hint-placeholder-val="{{false}}"><div style="font-weight: 600; margin-top: 4px">{{pv.title}}</div></sc-if><div style="white-space: pre-wrap; margin-top: 4px; color: #3F3F46">{{pv.text}}</div></div></sc-for>
+</details>
+</sc-if>
 <div><button class="btn" onClick="{{d.toggleEdit}}">Done editing</button></div>
 </div>
 </sc-if>
@@ -244,12 +251,13 @@ main h1{font-size:26px !important}
 <h3 style="margin: 0 0 4px; font-size: 18px">{{d.title}}</h3>
 <p style="margin: 0 0 4px; color: #3F3F46">{{d.caption}}</p>
 <p style="margin: 0; font-size: 14px; color: #2448C9">{{d.tags}}</p>
+<sc-if value="{{d.copyNote}}" hint-placeholder-val="{{false}}"><p style="margin: 6px 0 0; font-size: 12px; color: #71717A">{{d.copyNote}}<sc-if value="{{d.canRewrite}}" hint-placeholder-val="{{false}}"> <button class="btn" style="font-size: 12px; padding: 2px 8px" onClick="{{d.rewrite}}" disabled="{{d.rewriting}}">{{d.rewriteLabel}}</button></sc-if></p></sc-if>
 </div>
 </sc-if>
 <div style="display: flex; flex-wrap: wrap; gap: 6px">
 <sc-for list="{{d.chips}}" as="c" hint-placeholder-count="3"><span style="font-size: 12px; border: 1px solid #E4E4E7; border-radius: 999px; padding: 4px 10px; color: {{c.fg}}"><strong style="color: {{c.dot}}">{{c.abbr}}</strong> {{c.label}}<sc-if value="{{c.url}}" hint-placeholder-val="{{false}}"> · <a href="{{c.url}}" target="_blank" rel="noopener">View</a></sc-if></span></sc-for>
 </div>
-<sc-for list="{{d.postNotes}}" as="n" hint-placeholder-count="0"><p style="margin: 0; font-size: 13px; padding: 8px 10px; border-radius: 8px; background: {{n.bg}}; color: {{n.fg}}"><strong>{{n.name}}:</strong> {{n.text}}</p></sc-for>
+<sc-for list="{{d.postNotes}}" as="n" hint-placeholder-count="0"><div style="margin: 0; font-size: 13px; padding: 8px 10px; border-radius: 8px; background: {{n.bg}}; color: {{n.fg}}"><strong>{{n.name}}:</strong> {{n.text}}<sc-if value="{{n.copy}}" hint-placeholder-val="{{false}}"><textarea readonly rows="3" value="{{n.copy}}" style="width: 100%; margin-top: 6px; font-size: 13px"></textarea><button class="btn" style="font-size: 12px; padding: 2px 8px" onClick="{{n.doCopy}}">{{n.copyLabel}}</button></sc-if></div></sc-for>
 <sc-if value="{{d.showTikTok}}" hint-placeholder-val="{{false}}">
 <div style="background: #F4F4F5; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600">Who can see this on TikTok?
@@ -415,8 +423,35 @@ var DRAFTS = [
   { id: 'd5', kind: 'Long-form', dur: '14:20', title: 'How I plan a week of content in one hour', caption: 'My full Friday planning session: the board, the filming list, and what I cut. Chapters below.', tags: '#contentplanning #youtubetips', on: ['youtube', 'facebook'], time: 'Sat 10:00 AM', tbg: '#2B3440', long: true }
 ];
 var TEASER = { id: 't1', kind: 'Teaser', dur: '0:31', title: 'Full video: plan a week of content in one hour', caption: 'The whole Friday planning session is up now.', tags: '#contentplanning', on: ['youtube', 'instagram', 'tiktok'], time: 'Sat 12:00 PM', tbg: '#4A3B6B', teaser: true };
+// What each platform gets. Same rules as compose() in autocut/describe.py.
+var LIM = { youtube: [5000, 15], instagram: [2200, 5], facebook: [5000, 10], tiktok: [2200, 8] };
+function tagList(t) {
+  var seen = {}, out = [];
+  String(t || '').split(/[\s,]+/).forEach(function (x) {
+    x = x.replace(/^#+/, '').replace(/[^\p{L}\p{N}_]/gu, '');
+    if (x && !seen[x.toLowerCase()]) { seen[x.toLowerCase()] = 1; out.push('#' + x); }
+  });
+  return out;
+}
+function composePost(k, title, caption, desc, tags, isShort) {
+  var t = tagList(tags), lim = LIM[k], body, tl;
+  caption = (caption || '').trim(); desc = (desc || '').trim();
+  title = (title || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Untitled';
+  if (k === 'youtube') {
+    if (isShort && !t.some(function (x) { return x.toLowerCase() === '#shorts'; })) t.unshift('#Shorts');
+    body = (desc || caption).replace(/[<>]/g, '');
+    tl = t.slice(0, lim[1]).join(' ');
+    return { title: title, text: tl ? (body + '\n\n' + tl).trim() : body, limit: lim[0] };
+  }
+  body = caption || desc || title;
+  if (k === 'facebook' && !isShort && desc) body = desc;
+  tl = t.slice(0, lim[1]).join(' ');
+  var room = lim[0] - (tl ? tl.length + 2 : 0);
+  if (body.length > room) body = body.slice(0, room - 1).replace(/\s+\S*$/, '') + '…';
+  return { title: (k === 'facebook' && !isShort) ? title : '', text: tl ? (body + '\n\n' + tl).trim() : body, limit: lim[0] };
+}
 function fmtSize(b) { return b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB'; }
-var STEPS = ['Uploading', 'Transcribing', 'Finding the strongest moments', 'Cutting shorts and reframing to 9:16', 'Editing the long-form video'];
+var STEPS = ['Uploading', 'Transcribing', 'Finding the strongest moments', 'Cutting shorts and reframing to 9:16', 'Editing the long-form video', 'Writing descriptions and hashtags'];
 
 class Component extends DCLogic {
   constructor(props) {
@@ -478,6 +513,7 @@ class Component extends DCLogic {
       try { saved = JSON.parse(localStorage.getItem('creatorapp.answers') || 'null'); } catch (e) {}
       var patch = { live: true, cloud: !!h.cloud, hasKey: h.claude_key, pairCode: h.pair_code || '', lanAddr: (h.lan || []).join(', '), screen: 'upload' };
       if (saved) patch.ans = saved;
+      if (h.voice) { patch.line = h.voice.about || ''; patch.tags = h.voice.tags || ''; }
       var q = new URLSearchParams(location.search);
       if (q.get('connected') || q.get('social_error')) {
         var nm = { youtube: 'YouTube', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok' };
@@ -612,6 +648,22 @@ class Component extends DCLogic {
     xhr.send(file);
   }
   liveDraftKey(jobId, draftId) { return jobId + ':' + draftId; }
+  saveVoice(v) {
+    if (!this.state.live) return;
+    var self = this;
+    clearTimeout(this.voiceTimer);
+    this.voiceTimer = setTimeout(function () { self.api('POST', 'api/voice', v).catch(function () {}); }, 600);
+  }
+  rewriteCopy(jobId) {
+    var self = this;
+    this.api('POST', 'api/jobs/' + jobId + '/copy', {}).then(function (job) { self.putJob(job); self.watchCopy(jobId); }).catch(function () {});
+  }
+  watchCopy(jobId) {
+    var self = this;
+    setTimeout(function () {
+      self.refreshJobs(false).then(function () { var j = self.state.jobs.filter(function (x) { return x.id === jobId; })[0]; if (j && j.rewriting) self.watchCopy(jobId); });
+    }, 2500);
+  }
   editLiveDraft(jobId, draftId, patch, delay) {
     var self = this;
     var jobs = this.state.jobs.map(function (j) {
@@ -691,7 +743,8 @@ class Component extends DCLogic {
           list.push({
             id: j.id + ':' + dr.id, jobId: j.id, draftId: dr.id, live: true, server: dr, long: isLong, kind: dr.kind,
             dur: Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'), title: dr.title, caption: dr.caption,
-            tags: '', on: isLong ? ['youtube', 'facebook'] : ['youtube', 'instagram', 'tiktok', 'facebook'],
+            tags: dr.hashtags || '', on: isLong ? ['youtube', 'facebook'] : ['youtube', 'instagram', 'tiktok', 'facebook'],
+            copySource: dr.copy_source || '', rewriting: !!j.rewriting, jobKey: j.id,
             time: 'once accounts are connected',
             from: 'From ' + j.name + ' · ' + when + (j.plan_source === 'heuristic' ? ' · simple picker' : ''),
             why: j.plan_source === 'claude' ? dr.reason : '',
@@ -705,7 +758,7 @@ class Component extends DCLogic {
     var soc = s.social;
     var drafts = list.map(function (d) {
       var st = d.live ? Object.assign({ status: 'pending', priv: '' }, d.server, { editing: !!s.editing[d.id], trimmed: false, title: null, caption: null }) : self.draftState(d.id);
-      if (d.live) { st.title = d.server.title; st.caption = d.server.caption; }
+      if (d.live) { st.title = d.server.title; st.caption = d.server.caption; st.description = d.server.description || ''; st.hashtags = d.server.hashtags != null ? d.server.hashtags : d.tags; }
       var setD = d.live
         ? function (patch, delay) {
             if ('editing' in patch) { var ed = Object.assign({}, s.editing); ed[d.id] = patch.editing; self.setState({ editing: ed }); delete patch.editing; }
@@ -729,7 +782,16 @@ class Component extends DCLogic {
             : post.status === 'queued' ? 'waiting to upload' : post.status === 'posting' ? 'uploading…'
             : post.status === 'done' ? (k === 'tiktok' ? 'in your TikTok inbox' : 'posted') : 'failed';
           if (post && post.status === 'error') postNotes.push({ name: p.name, text: post.error, bg: '#FDECEC', fg: '#8A1C1C' });
-          if (post && post.status === 'done' && post.note) postNotes.push({ name: p.name, text: post.note, bg: '#F4F4F5', fg: '#3F3F46' });
+          if (post && post.status === 'done' && post.note) {
+            var cap = post.caption || '', ck = d.id + ':' + k;
+            postNotes.push({ name: p.name, text: post.note, bg: '#F4F4F5', fg: '#3F3F46', copy: cap,
+              copyLabel: s.copied === ck ? 'Copied' : 'Copy caption',
+              doCopy: function () {
+                var done = function () { self.setState({ copied: ck }); };
+                if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(cap).then(done, function () {});
+                else { var ta = document.createElement('textarea'); ta.value = cap; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) {} document.body.removeChild(ta); }
+              } });
+          }
           var good = post && post.status === 'done';
           return { abbr: p.abbr, dot: p.color, fg: good ? '#1F6B35' : post && post.status === 'error' ? '#8A1C1C' : conn ? '#3F3F46' : '#71717A', label: name + ' · ' + lab, url: good ? post.url : '' };
         }
@@ -742,8 +804,26 @@ class Component extends DCLogic {
       var blocked = hasTT && !st.priv;
       var statusLabel = st.status === 'approved' ? (d.live ? 'Approved' : 'Scheduled · ' + d.time) : st.status === 'discarded' ? 'Discarded' : 'Waiting for you';
       var anyPosted = Object.keys(posts).some(function (k) { return posts[k].status !== 'error'; });
+      var tagsNow = d.live ? st.hashtags : d.tags;
+      var previews = d.live ? d.on.map(function (k) {
+        var c = composePost(k, title, caption, st.description, tagsNow, !d.long), n = k === 'youtube' ? new Blob([c.text]).size : c.text.length;
+        var nm = k === 'youtube' ? (d.long ? 'YouTube' : 'YouTube Shorts') : k === 'instagram' ? 'Instagram Reels' : k === 'facebook' ? 'Facebook' : 'TikTok (you paste it in the app)';
+        return { name: nm, title: c.title, text: c.text, count: n + ' / ' + c.limit + (k === 'youtube' ? ' bytes' : ' characters'), countFg: n > c.limit ? '#8A1C1C' : '#71717A' };
+      }) : [];
+      var copyNote = !d.live ? '' : d.copySource === 'claude' ? 'Title, caption, description and hashtags written by Claude.'
+        : d.copySource === 'transcript' ? 'No Claude key, so these texts are the first sentences and most repeated words from the transcript. Check them before posting.'
+        : '';
+      var unposted = !Object.keys(posts).length;
       return {
-        kind: d.kind, dur: st.trimmed ? 'trimmed' : d.dur, title: title, caption: caption, tags: d.tags, chips: chips,
+        kind: d.kind, dur: st.trimmed ? 'trimmed' : d.dur, title: title, caption: caption, tags: tagsNow, chips: chips,
+        live: !!d.live, description: st.description || '', previews: previews,
+        descWhere: d.long ? ' and the Facebook video' : '',
+        copyNote: d.rewriting ? 'Writing new texts…' : copyNote,
+        canRewrite: d.live && unposted && st.status === 'pending' && s.hasKey && !d.rewriting,
+        rewriting: !!d.rewriting, rewriteLabel: d.copySource === 'claude' ? 'Write again' : 'Rewrite with Claude',
+        rewrite: function () { self.rewriteCopy(d.jobKey); },
+        onDesc: function (e) { setD({ description: e.target.value }, 700); },
+        onTags: function (e) { setD({ hashtags: e.target.value }, 700); },
         tw: d.live ? (d.long ? '320px' : '170px') : d.long ? '220px' : '108px', th: d.long ? '124px' : '192px', tbg: d.tbg,
         kindBg: d.long ? '#E0E7FF' : d.teaser ? '#F3E8FF' : '#F4F4F5', kindFg: d.long ? '#1E3A8A' : d.teaser ? '#5B21B6' : '#3F3F46',
         statusLabel: statusLabel, statusFg: st.status === 'approved' ? '#1F6B35' : '#52525B',
@@ -796,8 +876,8 @@ class Component extends DCLogic {
         isChoice: !!q.options, isNote: !!q.note, isText: !!q.text,
         options: (q.options || []).map(function (v) { return self.pill(cur.indexOf(v) >= 0, function () { self.pickAnswer(q, v); }, v); }),
         lineVal: s.line, tagVal: s.tags,
-        onLine: function (e) { self.setState({ line: e.target.value }); },
-        onTags: function (e) { self.setState({ tags: e.target.value }); }
+        onLine: function (e) { self.setState({ line: e.target.value }); self.saveVoice({ about: e.target.value, tags: s.tags }); },
+        onTags: function (e) { self.setState({ tags: e.target.value }); self.saveVoice({ about: s.line, tags: e.target.value }); }
       };
     });
     var rp = this.toggle(s.repost), pr = this.toggle(s.promo), sm = this.toggle(s.smart);
@@ -920,7 +1000,7 @@ class Component extends DCLogic {
       readyNote: s.live
         ? (job && job.plan_source === 'heuristic' ? 'Moments were chosen by the simple picker. Add a Claude key in Settings for smarter picks.' : 'Moments and titles were chosen by Claude.')
         : 'A notification would tell you this on your phone.',
-      reviewSub: s.live ? (nConn ? 'Watch each draft, fix the title and caption, then approve or discard. Approving uploads it right away to the connected accounts shown on it.' : 'Watch each draft, fix the title and caption, then approve or discard. No accounts are connected yet, so approving only marks a draft; connect them under Connect accounts.') : 'Nothing goes out until you approve it. Approved posts drop into the schedule at the times shown.',
+      reviewSub: s.live ? (nConn ? 'Watch each draft, fix the title, caption, description and hashtags under Edit text, then approve or discard. Approving uploads it right away to the connected accounts shown on it.' : 'Watch each draft, fix the title and caption, then approve or discard. No accounts are connected yet, so approving only marks a draft; connect them under Connect accounts.') : 'Nothing goes out until you approve it. Approved posts drop into the schedule at the times shown.',
       hasKey: s.hasKey, keyDraft: s.keyDraft,
       pairCode: s.pairCode || '', lanAddr: s.lanAddr || '',
       where: s.cloud ? 'your cloud server' : 'your computer',
