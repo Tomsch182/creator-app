@@ -134,11 +134,19 @@ def render_longform(video: Path, intervals: list[tuple[float, float]], out: Path
     script = workdir / "longform_filter.txt"
     script.write_text(
         f"[0:v]select='{expr}',setpts=N/FRAME_RATE/TB[v];"
-        f"[0:a]aselect='{expr}',asetpts=N/SR/TB[a]"
+        f"[0:a]aselect='{expr}',asetpts=N/SR/TB[a]",
+        encoding="utf-8",
     )
-    subprocess.run(
-        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(video), "-filter_complex_script", str(script),
-         "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
-         "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out)],
-        check=True,
-    )
+    rest = ["-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+            "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out.resolve())]
+    head = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(Path(video).resolve())]
+    # ffmpeg 8 removed -filter_complex_script in favour of "-/filter_complex <file>" (added in 7.1).
+    try:
+        subprocess.run(head + ["-/filter_complex", str(script.resolve())] + rest,
+                       check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as e:
+        err = (e.stderr or "").lower()
+        if "unrecognized option" not in err and "option not found" not in err:
+            raise
+        subprocess.run(head + ["-filter_complex_script", str(script.resolve())] + rest,
+                       check=True, capture_output=True, text=True)
