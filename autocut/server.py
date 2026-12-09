@@ -152,13 +152,29 @@ def process_job(job_id: str) -> None:
         job = load(job_id)
         opts = Options(**job["options"])
         d = LIBRARY / job_id
-        update(job_id, status="running", step=1, step_label="Transcribing", started=time.time())
+        now = time.time()
+        update(job_id, status="running", step=1, step_label="Transcribing", step_pct=0, step_started=now, started=now)
         videos = [(d / s["file"], s["name"]) for s in sources(job)]
-        result = run_many(videos, d, opts, lambda step, label: update(job_id, step=step, step_label=label),
-                          music=music_file())
+        last = {"step": 1, "label": "Transcribing", "pct": 0, "at": 0.0}
+
+        def progress(step, label, frac=None):
+            """How far the current step is (0-100), saved at most every second or so, plus every step change."""
+            pct = None if frac is None else max(0, min(100, int(frac * 100)))
+            new_step = step != last["step"]
+            if not new_step and label == last["label"] and (pct is None or pct == last["pct"] or time.time() - last["at"] < 1):
+                return
+            patch = {"step": step, "step_label": label}
+            if pct is not None or new_step:
+                patch["step_pct"] = pct
+            if new_step:
+                patch["step_started"] = time.time()
+            last.update(step=step, label=label, pct=pct if pct is not None else last["pct"], at=time.time())
+            update(job_id, **patch)
+
+        result = run_many(videos, d, opts, progress, music=music_file())
         for dr in result["drafts"]:
             dr.update(status="pending", priv="")
-        update(job_id, step=5, step_label="Writing descriptions and hashtags")
+        update(job_id, step=5, step_label="Writing descriptions and hashtags", step_pct=None, step_started=time.time())
         for dr in result["drafts"]:
             dr.setdefault("picker", result.get("plan_source"))
         copy = write_copy(result["drafts"], d)
@@ -666,6 +682,9 @@ class Handler(BaseHTTPRequestHandler):
         if urlparse(self.path).path == "/api/music":
             shutil.rmtree(MUSIC_DIR, ignore_errors=True)
             return self.send_json({"music": ""})
+        m = re.fullmatch(r"/api/jobs/([^/]+)/drafts/([^/]+)", urlparse(self.path).path)
+        if m:
+            return self.delete_draft(m.group(1), m.group(2))
         m = re.fullmatch(r"/api/jobs/([^/]+)", urlparse(self.path).path)
         try:
             if not m:
@@ -678,6 +697,31 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"ok": True})
         except KeyError:
             self.fail(404, "not found")
+
+    def delete_draft(self, job_id: str, draft_id: str):
+        """Removes one draft and its video file from this computer. Posts already on a platform stay there."""
+        try:
+            job_dir(job_id)
+            job = load(job_id)
+        except KeyError:
+            return self.fail(404, "not found")
+        drafts = job.get("drafts") or []
+        dr = next((x for x in drafts if x.get("id") == draft_id), None)
+        if dr is None:
+            return self.fail(404, "not found")
+        if any(p.get("status") in ("queued", "posting") for p in (dr.get("posts") or {}).values()):
+            return self.fail(409, "This video is uploading to a platform right now. Try again when that's done.")
+        name = str(dr.get("file") or "")
+        if SAFE_NAME.match(name):
+            for f in (LIBRARY / job_id / name, (LIBRARY / job_id / name).with_suffix(".ass")):
+                with contextlib.suppress(OSError):
+                    f.unlink()
+        with _lock:  # re-read, so an edit saved meanwhile isn't lost
+            job = load(job_id)
+            job["drafts"] = [x for x in job.get("drafts") or [] if x.get("id") != draft_id]
+            save(job)
+        BACKEND.files_written()
+        return self.send_json(job)
 
     def upload(self):
         """Whole file in one request (older app pages)."""
