@@ -416,7 +416,7 @@ background:radial-gradient(1100px 560px at 85% -12%,rgba(124,58,237,.10),transpa
 <button class="btn ghost fg-err" onClick="{{d.askDelete}}">Delete</button>
 </div>
 </sc-if>
-<sc-if value="{{d.isDone}}" hint-placeholder-val="{{false}}"><div class="row-wrap" style="gap: 8px"><sc-if value="{{d.canRepost}}" hint-placeholder-val="{{false}}"><button class="btn primary" onClick="{{d.repost}}">{{d.repostLabel}}</button></sc-if><button class="btn" onClick="{{d.undo}}">{{d.undoLabel}}</button><button class="btn ghost fg-err" onClick="{{d.askDelete}}">Delete</button></div></sc-if>
+<sc-if value="{{d.isDone}}" hint-placeholder-val="{{false}}"><div class="row-wrap" style="gap: 8px"><sc-if value="{{d.canRepost}}" hint-placeholder-val="{{false}}"><button class="btn primary" onClick="{{d.repost}}">{{d.repostLabel}}</button></sc-if><sc-if value="{{d.canPostNow}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{d.postNow}}">{{d.postNowLabel}}</button></sc-if><button class="btn" onClick="{{d.undo}}">{{d.undoLabel}}</button><button class="btn ghost fg-err" onClick="{{d.askDelete}}">Delete</button></div></sc-if>
 <sc-if value="{{d.confirming}}" hint-placeholder-val="{{false}}">
 <div role="alertdialog" aria-label="Delete video" class="note err stack" style="gap: 10px">
 <strong>Delete this video?</strong>
@@ -445,7 +445,6 @@ background:radial-gradient(1100px 560px at 85% -12%,rgba(124,58,237,.10),transpa
 <div class="tabs" role="tablist" aria-label="Settings sections">
 <sc-for list="{{setTabs}}" as="t" hint-placeholder-count="6"><button class="tab" aria-pressed="{{t.on}}" onClick="{{t.pick}}">{{t.label}}</button></sc-for>
 </div>
-<sc-if value="{{showSoonLegend}}" hint-placeholder-val="{{true}}"><p class="small"><span class="soon">Not wired yet</span> means the choice is saved, but the cutter or poster doesn't use it yet.</p></sc-if>
 
 <sc-for list="{{setGroups}}" as="g" hint-placeholder-count="2">
 <section class="card">
@@ -454,7 +453,7 @@ background:radial-gradient(1100px 560px at 85% -12%,rgba(124,58,237,.10),transpa
 <sc-for list="{{g.rows}}" as="r" hint-placeholder-count="3">
 <div class="srow {{r.cls}}">
 <div style="min-width: 0">
-<div class="slabel">{{r.label}}<sc-if value="{{r.soon}}" hint-placeholder-val="{{false}}"><span class="soon">Not wired yet</span></sc-if><sc-if value="{{r.liveOnly}}" hint-placeholder-val="{{false}}"><span class="soon">Works in the app on your PC</span></sc-if></div>
+<div class="slabel">{{r.label}}<sc-if value="{{r.liveOnly}}" hint-placeholder-val="{{false}}"><span class="soon">Works in the app on your PC</span></sc-if></div>
 <sc-if value="{{r.desc}}" hint-placeholder-val="{{false}}"><p class="sdesc">{{r.desc}}</p></sc-if>
 </div>
 <div class="sctl">
@@ -590,6 +589,7 @@ function composePost(k, title, caption, desc, tags, isShort) {
 }
 var STEPS = ['Uploading', 'Transcribing', 'Finding the strongest moments', 'Cutting shorts and reframing to 9:16', 'Editing the long-form video', 'Writing descriptions and hashtags'];
 var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+var LONG_MAX = { '5-10': 600, '10-20': 1200, '20+': 0, 'all': 0 };   // longest long-form in seconds (0 = no limit)
 var SHORT_LEN = { 'under30': [12, 30], '30-60': [30, 60], '60-90': [60, 90], '90-180': [90, 180], 'auto': [15, 90] };
 var LANGS = [['auto', 'Detect'], ['en', 'English'], ['de', 'German'], ['es', 'Spanish'], ['fr', 'French'], ['pt', 'Portuguese'], ['it', 'Italian'], ['nl', 'Dutch'], ['pl', 'Polish'], ['tr', 'Turkish']];
 var DEFAULTS = {
@@ -608,6 +608,11 @@ var DEFAULTS = {
   theme: 'dark'
 };
 var TABS = [['cut', 'Cutting'], ['look', 'Look'], ['text', 'Titles & text'], ['post', 'Posting'], ['grow', 'Growth'], ['app', 'App']];
+function slotText(t) {
+  var d = new Date(t * 1000), now = new Date(), tm = new Date(now); tm.setDate(now.getDate() + 1);
+  var day = d.toDateString() === now.toDateString() ? 'today' : d.toDateString() === tm.toDateString() ? 'tomorrow' : d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  return day + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+}
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
 function withDefaults(saved) {
   var s = clone(DEFAULTS);
@@ -693,7 +698,7 @@ class Component extends DCLogic {
     this.setState({ saveState: 'Saving…' });
     this.setTimer = setTimeout(function () {
       self.api('POST', 'api/settings', self.state.set)
-        .then(function () { self.setState({ saveState: 'Saved on your computer. The phone app uses the same settings.' }); })
+        .then(function () { self.setState({ saveState: 'Saved on your computer. The phone app uses the same settings.' }); if (self.state.setTab === 'post') self.loadGrowth(); })
         .catch(function (e) { self.setState({ saveState: 'Saved in this browser only (the app on your computer is older: ' + e.message + ').' }); });
     }, 500);
   }
@@ -762,6 +767,7 @@ class Component extends DCLogic {
       self.setState(patch);
       self.loadSettings(saved);
       self.loadSocial();
+      self.loadGrowth();
       self.refreshJobs(true).then(function () { self.watchPosts(); });
     }).catch(function () {});
   }
@@ -805,7 +811,9 @@ class Component extends DCLogic {
       make_shorts: st.make !== 'long', make_longform: st.make !== 'shorts', whisper_model: st.model || 'small',
       combine: st.combine !== false, music: !!(st.music && this.state.musicName),
       cap_style: st.capStyle || 'bold', cap_pos: st.capPos || 'lower', cap_words: Number(st.capWords) || 3,
-      cap_color: st.capColor || '#FACC15', framing: st.framing || 'face', hook_title: !!st.hook };
+      cap_color: st.capColor || '#FACC15', framing: st.framing || 'face', hook_title: !!st.hook,
+      edit_style: st.edit || 'natural', long_max: LONG_MAX[st.longLen] || 0,
+      teasers: st.promo && st.make !== 'shorts' ? Number(st.teasers) || 1 : 0, cta: st.promo ? (st.cta || '') : '' };
     if (st.language && st.language !== 'auto') o.language = st.language;
     return o;
   }
@@ -927,6 +935,37 @@ class Component extends DCLogic {
       self.api('POST', 'api/jobs/' + jobId + '/drafts/' + draftId, body).catch(function () {});
     }, delay || 0);
   }
+  loadGrowth() {
+    var self = this;
+    return this.api('GET', 'api/growth').then(function (g) { self.setState({ growth: g }); return g; }).catch(function () {});
+  }
+  refreshGrowth() {
+    var self = this;
+    this.setState({ growthBusy: true });
+    this.api('POST', 'api/growth/refresh', {}).then(function (g) { self.setState({ growth: g, growthBusy: false }); return self.refreshJobs(false); })
+      .catch(function () { self.setState({ growthBusy: false }); });
+  }
+  nextSlotsText() {
+    var g = this.state.growth, st = this.state.set, n = g && g.next;
+    if (!n) return 'Shown once the app on your PC answers.';
+    var names = { youtube: 'YouTube', instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok' };
+    var want = (st.shortsTo || []).concat(st.longTo || []);
+    var out = Object.keys(names).filter(function (k) { return n[k] && want.indexOf(k) >= 0; }).map(function (k) { return names[k] + ' ' + slotText(n[k]); });
+    return (out.join(' · ') || 'No platforms picked under Where posts go.') + (g.scheduled ? ' · ' + g.scheduled + ' post' + (g.scheduled > 1 ? 's' : '') + ' waiting for a slot' : '');
+  }
+  medianText(mult) {
+    var g = this.state.growth, m = g && g.medians, names = { youtube: 'YouTube', instagram: 'Instagram', facebook: 'Facebook' };
+    var have = m ? Object.keys(m).filter(function (k) { return names[k]; }) : [];
+    if (!have.length) return 'Your median is worked out per platform once it has ' + ((g && g.min_median) || 5) + ' shorts with views (at least 2 days old). Example: a median of 3,100 views means a post needs ' + Math.round(3100 * mult).toLocaleString() + '.';
+    return have.map(function (k) { return names[k] + ': median ' + Math.round(m[k].median).toLocaleString() + ', needs ' + Math.round(m[k].median * mult).toLocaleString(); }).join(' · ');
+  }
+  viewsText() {
+    var g = this.state.growth;
+    if (!g || !g.checked) return 'Not checked yet. The app checks every 3 hours while it runs.';
+    var errs = Object.keys(g.errors || {}).map(function (k) { return k + ': ' + g.errors[k]; });
+    var made = (g.reposts || []).length;
+    return 'Last checked ' + new Date(g.checked * 1000).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) + '.' + (made ? ' ' + made + ' repost' + (made > 1 ? 's' : '') + ' made so far.' : '') + (errs.length ? ' Problems: ' + errs.join(' · ') : '');
+  }
   loadSocial() {
     var self = this;
     return this.api('GET', 'api/social').then(function (st) { self.setState({ social: st }); return st; }).catch(function () {});
@@ -951,10 +990,10 @@ class Component extends DCLogic {
     if (!this.postsBusy()) return;
     this.postTimer = setTimeout(function () { self.refreshJobs(false).then(function () { self.watchPosts(); }, function () { self.watchPosts(); }); }, 3000);
   }
-  publish(jobId, draftId, platforms) {
+  publish(jobId, draftId, platforms, now) {
     var self = this;
     if (!platforms.length) return;
-    this.api('POST', 'api/jobs/' + jobId + '/drafts/' + draftId + '/publish', { platforms: platforms }).then(function () {
+    this.api('POST', 'api/jobs/' + jobId + '/drafts/' + draftId + '/publish', { platforms: platforms, now: !!now }).then(function () {
       return self.refreshJobs(false);
     }).then(function () { self.watchPosts(); }).catch(function (e) { self.setState({ socialNotice: 'Posting failed to start: ' + e.message, socialErr: true }); });
   }
@@ -977,7 +1016,7 @@ class Component extends DCLogic {
     this.setState({ drafts: d });
   }
   settingsGroups(tab) {
-    // Every row: label, optional desc, a control, and whether the cutter/poster uses it yet (soon = not wired).
+    // Every row: label, optional desc and a control. Every setting here is used by the cutter or the poster.
     var self = this, st = this.state.set, s = this.state;
     var seg = function (path, label, desc, opts, extra) {
       var cur = self.getSet(path);
@@ -1002,7 +1041,6 @@ class Component extends DCLogic {
     var text = function (path, label, desc, ph, extra) {
       return Object.assign({ isText: true, label: label, desc: desc, ph: ph || '', val: self.getSet(path) || '', onInput: function (e) { self.setSet(path, e.target.value); } }, extra || {});
     };
-    var soon = { soon: true };
     var plats = [['youtube', 'YouTube'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['tiktok', 'TikTok']];
     var tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) {}
     if (tab === 'cut') return [
@@ -1010,10 +1048,10 @@ class Component extends DCLogic {
         seg('make', 'From each upload', '', [['both', 'Shorts + long-form'], ['shorts', 'Shorts only'], ['long', 'Long-form only']]),
         st.make !== 'long' && seg('shorts', 'Shorts per upload', 'The most the app will cut. It makes fewer if the video has fewer good moments.', [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [8, 'As many as are good']]),
         st.make !== 'long' && seg('shortLen', 'Short length', 'YouTube Shorts, Reels and TikTok all take up to 3 minutes, but under a minute usually performs best.', [['under30', 'Under 30 s'], ['30-60', '30–60 s'], ['60-90', '60–90 s'], ['90-180', '1.5–3 min'], ['auto', 'Let the app decide']]),
-        st.make !== 'shorts' && seg('longLen', 'Long-form length', '', [['5-10', '5–10 min'], ['10-20', '10–20 min'], ['20+', '20 min +'], ['all', 'Keep everything usable']], soon)
+        st.make !== 'shorts' && seg('longLen', 'Long-form length', 'The longest the long-form may get. If more is usable, the app leaves out the slowest stretches (never the parts your teasers show). It can\'t make a short recording longer.', [['5-10', 'Up to 10 min'], ['10-20', 'Up to 20 min'], ['20+', '20 min +'], ['all', 'Keep everything usable']])
       ].filter(Boolean) },
       { title: 'Editing', rows: [
-        seg('edit', 'Editing style', 'Today the long-form cuts every pause over half a second, plus retakes when Claude picks.', [['tight', 'Tight and fast'], ['natural', 'Natural'], ['light', 'Light touch']], soon),
+        seg('edit', 'Editing style', { tight: 'Long-form: cuts every pause over 0.3 s and every "ähm". Videos without talking lose calm stretches over 1.5 s.', natural: 'Long-form: cuts pauses over half a second and stand-alone "ähm"s. Videos without talking lose calm stretches over 3 s.', light: 'Long-form: only cuts pauses over 1.2 s and keeps "ähm"s, so it sounds like you talk. Videos without talking lose only dead stretches over 6 s.' }[st.edit] || '', [['tight', 'Tight and fast'], ['natural', 'Natural'], ['light', 'Light touch']]),
         seg('language', 'Spoken language', 'Setting it avoids wrong guesses on short or noisy clips.', LANGS),
         seg('model', 'Transcription', 'Bigger models hear more accurately, and download once the first time (Accurate about 1.5 GB, Best about 3 GB). Best needs a graphics card to be quick.', [['base', 'Fast'], ['small', 'Balanced'], ['medium', 'Accurate'], ['large-v3', 'Best']])
       ] },
@@ -1047,7 +1085,7 @@ class Component extends DCLogic {
     ];
     if (tab === 'post') return [
       { title: 'Approval', rows: [{ isModes: true, label: 'Approval mode', desc: 'Everyone starts in Review everything. The other modes unlock after two weeks.' }] },
-      { title: 'Where posts go', desc: 'Approving a draft posts it to these, if the account is connected.', rows: [
+      { title: 'Where posts go', desc: 'Approving a draft posts it to these (at their next slot if you use a schedule), if the account is connected.', rows: [
         multi('shortsTo', 'Shorts go to', '', [['youtube', 'YouTube Shorts'], ['instagram', 'Instagram Reels'], ['facebook', 'Facebook Reels'], ['tiktok', 'TikTok']]),
         multi('longTo', 'Long-form goes to', '', [['youtube', 'YouTube'], ['facebook', 'Facebook Page']]),
         { isSeg: true, label: 'Who can see new YouTube uploads', desc: s.live ? '' : 'Saved with your YouTube connection.', liveOnly: !s.live, opts: [['public', 'Everyone'], ['unlisted', 'Anyone with the link'], ['private', 'Only me']].map(function (o) {
@@ -1055,30 +1093,33 @@ class Component extends DCLogic {
           return { label: o[1], on: cur === o[0], pick: function () { if (s.live) self.socialCall('api/social/prefs', { youtube_privacy: o[0] }); } };
         }) }
       ] },
-      { title: 'Schedule', desc: 'Today approved drafts post right away. With a schedule they would wait for the next slot below.' + (tz ? ' Times are in ' + tz.replace('_', ' ') + '.' : ''), rows: [
-        seg('freq', 'How often', '', [['daily', 'Every day'], ['few', 'A few times a week'], ['approve', 'Only when I approve'], ['auto', 'Learn from my results']], soon)
-      ].concat(plats.reduce(function (acc, p) {
-        acc.push(multi('sched.' + p[0] + '.days', p[1] + ' days', '', DAYS.map(function (d, i) { return [i, d]; }), soon));
-        acc.push(Object.assign({ isTime: true, cls: 'inline', label: p[1] + ' time', val: self.getSet('sched.' + p[0] + '.time') || '', onInput: function (e) { self.setSet('sched.' + p[0] + '.time', e.target.value); } }, soon));
+      { title: 'Schedule', desc: (st.freq === 'approve' ? 'Approved drafts post right away.' : 'Approved drafts wait for their platform\'s next free slot below, one post per platform per slot. Posting runs in the app on your PC, so it must be open at that time; a slot missed while the PC was off posts as soon as the app starts again.') + (tz && st.freq !== 'approve' ? ' Times are in ' + tz.replace('_', ' ') + '.' : ''), rows: [
+        seg('freq', 'How often', { daily: 'Every day at each platform\'s time.', few: 'Only on the days you tick for each platform.', approve: 'No schedule: approving posts at once.', auto: 'Every day, at the hour each platform did best for you (set times until there are enough results).' }[st.freq] || '', [['daily', 'Every day'], ['few', 'A few times a week'], ['approve', 'Only when I approve'], ['auto', 'Learn from my results']]),
+        s.live && st.freq !== 'approve' && { isNote: true, label: 'Next free slots', note: self.nextSlotsText() }
+      ].filter(Boolean).concat(st.freq === 'approve' ? [] : plats.reduce(function (acc, p) {
+        if (st.freq === 'few') acc.push(multi('sched.' + p[0] + '.days', p[1] + ' days', '', DAYS.map(function (d, i) { return [i, d]; })));
+        var learned = (st.smart || st.freq === 'auto') && s.growth && s.growth.learned && s.growth.learned[p[0]];
+        acc.push({ isTime: true, cls: 'inline', label: p[1] + ' time', desc: learned ? 'Learned from your results: ' + learned.time + ' does best (' + learned.posts + ' posts). That is used instead.' : '', val: self.getSet('sched.' + p[0] + '.time') || '', onInput: function (e) { self.setSet('sched.' + p[0] + '.time', e.target.value); } });
         return acc;
       }, [])) }
     ];
     if (tab === 'grow') {
       var mult = { '1.5x': 1.5, '2x': 2, '3x': 3 }[st.threshold] || 2;
       return [
-        { title: 'Repost top performers', desc: 'When a post beats your usual views, run it again where it hasn\'t been, or on the same platform after a cooldown. Reposts use a fresh cut or new hook and land in your review queue first.', rows: [
-          sw('repost', 'Repost top performers', '', soon),
-          st.repost && seg('threshold', 'Repost when views reach', 'Example: if your median short gets 3,100 views, a post needs ' + Math.round(3100 * mult).toLocaleString('en-US') + '.', [['1.5x', '1.5× median'], ['2x', '2× median'], ['3x', '3× median']], soon),
-          st.repost && seg('cooldown', 'Wait before re-running on the same platform', '', [['14 days', '14 days'], ['30 days', '30 days'], ['60 days', '60 days']], soon),
-          st.repost && seg('maxRe', 'At most, per week', '', [['1', '1 repost'], ['2', '2 reposts'], ['3', '3 reposts']], soon)
+        { title: 'Repost top performers', desc: 'The app reads your posts\' views every 3 hours. When a short beats your usual views, a copy with a fresh title and caption lands in Review, aimed at the platforms it hasn\'t been on yet, plus the same platform once the cooldown has passed. TikTok doesn\'t share views with the app yet, so TikTok posts aren\'t counted.', rows: [
+          sw('repost', 'Repost top performers', ''),
+          st.repost && seg('threshold', 'Repost when views reach', self.medianText(mult), [['1.5x', '1.5× median'], ['2x', '2× median'], ['3x', '3× median']]),
+          st.repost && seg('cooldown', 'Wait before re-running on the same platform', '', [['14 days', '14 days'], ['30 days', '30 days'], ['60 days', '60 days']]),
+          st.repost && seg('maxRe', 'At most, per week', '', [['1', '1 repost'], ['2', '2 reposts'], ['3', '3 reposts']]),
+          s.live && (st.repost || st.smart || st.freq === 'auto') && { isButton: true, cls: 'inline wraps', label: 'Views', desc: self.viewsText(), buttonLabel: s.growthBusy ? 'Checking…' : 'Check now', press: function () { self.refreshGrowth(); } }
         ].filter(Boolean) },
-        { title: 'Shorts that promote long-form', desc: 'For each long-form video, cut teaser shorts that end on a hook and point viewers to the full video.', rows: [
-          sw('promo', 'Promo teasers', '', soon),
-          st.promo && seg('teasers', 'Teasers per long-form video', '', [['1', '1'], ['2', '2'], ['3', '3']], soon),
-          st.promo && seg('delay', 'Post teasers', '', [['Same day', 'Same day'], ['1 day after', '1 day after'], ['2 days after', '2 days after']], soon),
-          st.promo && text('cta', 'Call to action', '', '', soon)
+        { title: 'Shorts that promote long-form', desc: 'With each long-form video, the app also cuts teaser shorts from moments the other shorts didn\'t use. Each stops before the payoff and ends on your call to action in big text. Teasers wait in Review like any draft, and once approved they post after the long-form.', rows: [
+          sw('promo', 'Promo teasers', st.make === 'shorts' ? 'You make shorts only, so there is no long-form to promote.' : ''),
+          st.promo && seg('teasers', 'Teasers per long-form video', '', [['1', '1'], ['2', '2'], ['3', '3']]),
+          st.promo && seg('delay', 'Post teasers', 'Counted from when the long-form goes out.', [['Same day', 'Same day'], ['1 day after', '1 day after'], ['2 days after', '2 days after']]),
+          st.promo && text('cta', 'Call to action', 'Shown on the end of each teaser and added to its caption.', '')
         ].filter(Boolean) },
-        { title: 'Smart posting times', rows: [sw('smart', 'Learn my best time slots', 'Learns each platform\'s best slots from your own results instead of fixed times.', soon)] }
+        { title: 'Smart posting times', rows: [sw('smart', 'Learn my best time slots', 'Posts at the hour each platform did best for you, once it has ' + ((s.growth && s.growth.min_learn) || 8) + ' posts with views. Until then your set times are used.')] }
       ];
     }
     if (tab === 'app') return [
@@ -1112,10 +1153,11 @@ class Component extends DCLogic {
         var when = new Date(j.created * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
         (j.drafts || []).forEach(function (dr, i) {
           var isLong = dr.kind === 'Long-form', sec = Math.round(dr.seconds || 0);
+          var aim = dr.repost_to && dr.repost_to.length ? dr.repost_to.slice() : target(isLong).slice();
           list.push({
             id: j.id + ':' + dr.id, jobId: j.id, draftId: dr.id, live: true, server: dr, long: isLong, kind: dr.kind,
             dur: Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'), title: dr.title, caption: dr.caption,
-            tags: dr.hashtags || '', on: target(isLong).slice(),
+            tags: dr.hashtags || '', on: aim, teaser: dr.kind === 'Teaser', repost: !!dr.repost_of,
             copySource: dr.copy_source || '', rewriting: !!j.rewriting, jobKey: j.id,
             time: 'once accounts are connected',
             from: 'From ' + (dr.source && (j.sources || []).length > 1 ? dr.source : j.name) + ' · ' + when + ((dr.picker || j.plan_source) === 'heuristic' ? ' · simple picker' : ''),
@@ -1146,7 +1188,9 @@ class Component extends DCLogic {
       var hasTT = !d.live && d.on.indexOf('tiktok') >= 0 && wanted.some(function (p) { return p.key === 'tiktok'; });
       var posts = (d.live && d.server.posts) || {};
       var liveTargets = d.live ? d.on.filter(function (k) { return soc && soc[k] && soc[k].connected; }) : [];
-      var remaining = liveTargets.filter(function (k) { var ps = posts[k] && posts[k].status; return ps !== 'done' && ps !== 'queued' && ps !== 'posting'; });
+      var remaining = liveTargets.filter(function (k) { var ps = posts[k] && posts[k].status; return ps !== 'done' && ps !== 'queued' && ps !== 'posting' && ps !== 'scheduled' && ps !== 'waiting'; });
+      var waitingSlot = liveTargets.filter(function (k) { var ps = posts[k] && posts[k].status; return ps === 'scheduled' || ps === 'waiting'; });
+      var willSchedule = st.freq !== 'approve' || d.teaser;
       var postNotes = [];
       var chips = d.on.map(function (k) {
         var p = PL.filter(function (x) { return x.key === k; })[0];
@@ -1155,7 +1199,9 @@ class Component extends DCLogic {
           var post = posts[k], conn = !!(soc && soc[k] && soc[k].connected);
           var lab = !post ? (conn ? (dst.status === 'approved' ? 'not posted' : 'posts when approved') : 'not connected')
             : post.status === 'queued' ? 'waiting to upload' : post.status === 'posting' ? 'uploading…'
-            : post.status === 'done' ? (k === 'tiktok' ? 'in your TikTok inbox' : 'posted') : 'failed';
+            : post.status === 'scheduled' ? 'scheduled ' + slotText(post.slot) : post.status === 'waiting' ? 'after the long-form'
+            : post.status === 'done' ? (k === 'tiktok' ? 'in your TikTok inbox' : 'posted' + (typeof post.views === 'number' ? ' · ' + post.views.toLocaleString() + ' views' : '')) : 'failed';
+          if (post && post.status === 'done' && post.views_error) postNotes.push({ name: p.name, text: 'Views: ' + post.views_error, cls: '' });
           if (post && post.status === 'error') postNotes.push({ name: p.name, text: post.error, cls: 'err' });
           if (post && post.status === 'done' && post.note) {
             var cap = post.caption || '', ck = d.id + ':' + k;
@@ -1190,7 +1236,7 @@ class Component extends DCLogic {
         : '';
       var unposted = !Object.keys(posts).length;
       return {
-        kind: d.kind, dur: dst.trimmed ? 'trimmed' : d.dur, title: title, caption: caption, tags: tagsNow, chips: chips,
+        kind: d.repost ? 'Repost' : d.kind, dur: dst.trimmed ? 'trimmed' : d.dur, title: title, caption: caption, tags: tagsNow, chips: chips,
         live: !!d.live, description: dst.description || '', previews: previews,
         descWhere: d.long ? ' and the Facebook video' : '',
         copyNote: d.rewriting ? 'Writing new texts…' : copyNote,
@@ -1210,11 +1256,14 @@ class Component extends DCLogic {
         toggleFav: function () { setD({ fav: favOf(d) ? '' : '1' }); },
         from: d.from || '', why: d.why || '', canTrim: !d.live,
         showTikTok: hasTT && dst.status === 'pending', tkPrivacy: dst.priv, blocked: blocked,
-        approveLabel: d.live ? (remaining.length ? 'Approve and post to ' + remaining.map(nameOf).join(', ') : 'Approve (no accounts connected)') : hasTT ? (blocked ? 'Pick TikTok audience first' : 'Approve, incl. TikTok') : 'Approve',
+        approveLabel: d.live ? (remaining.length ? (willSchedule ? 'Approve and schedule for ' : 'Approve and post to ') + remaining.map(nameOf).join(', ') : 'Approve (no accounts connected)') : hasTT ? (blocked ? 'Pick TikTok audience first' : 'Approve, incl. TikTok') : 'Approve',
         postNotes: postNotes,
         canRepost: d.live && dst.status === 'approved' && remaining.length > 0,
-        repostLabel: 'Post to ' + remaining.map(nameOf).join(', '),
+        repostLabel: (willSchedule ? 'Schedule for ' : 'Post to ') + remaining.map(nameOf).join(', '),
         repost: function () { self.publish(d.jobId, d.draftId, remaining); },
+        canPostNow: d.live && dst.status === 'approved' && waitingSlot.length > 0,
+        postNowLabel: 'Post now to ' + waitingSlot.map(nameOf).join(', '),
+        postNow: function () { self.publish(d.jobId, d.draftId, waitingSlot, true); },
         undoLabel: d.live && anyPosted ? 'Back to waiting (doesn\'t delete posts)' : 'Undo',
         trimLabel: dst.trimmed ? 'Undo trim' : 'Trim start and end',
         onPrivacy: function (e) { setD({ priv: e.target.value }); },
@@ -1282,7 +1331,7 @@ class Component extends DCLogic {
       { k: 'auto', title: 'Auto-post', desc: 'Everything posts on schedule without review.', locked: true }
     ];
     var groups = this.settingsGroups(s.setTab).map(function (g) {
-      return { title: g.title, desc: g.desc || '', rows: g.rows.map(function (r) { return Object.assign({ cls: '', desc: '', soon: false, liveOnly: false }, r); }) };
+      return { title: g.title, desc: g.desc || '', rows: g.rows.map(function (r) { return Object.assign({ cls: '', desc: '', liveOnly: false }, r); }) };
     });
     var opts = this.liveOptions();
     var langName = (LANGS.filter(function (l) { return l[0] === st.language; })[0] || [0, ''])[1];
@@ -1420,7 +1469,7 @@ class Component extends DCLogic {
           : job.plan_source === 'mix' ? 'Talking videos were cut around the speech' + ((job.videos || []).some(function (v) { return v.picker === 'claude'; }) ? ' (Claude picked the moments)' : '') + ((job.videos || []).some(function (v) { return !v.speech; }) ? '; videos without talking by movement, scene changes and sound.' : '.')
           : 'Moments and titles were chosen by Claude.')
         : 'A notification would tell you this on your phone.',
-      reviewSub: s.screen === 'favs' ? 'Videos you starred. Download them any time, or open Review to post them.' : s.live ? (nConn ? 'Watch each draft, fix the title, caption, description and hashtags under Edit text, then approve or discard. Approving uploads it right away to the connected accounts shown on it.' : 'Watch each draft, fix the title and caption, then approve or discard. No accounts are connected yet, so approving only marks a draft.') : 'Nothing goes out until you approve it. Approved posts drop into the schedule at the times shown.',
+      reviewSub: s.screen === 'favs' ? 'Videos you starred. Download them any time, or open Review to post them.' : s.live ? (nConn ? 'Watch each draft, fix the title, caption, description and hashtags under Edit text, then approve or discard. ' + (st.freq === 'approve' ? 'Approving uploads it right away to the connected accounts shown on it.' : 'Approving puts it in each connected account\'s next free slot (see Settings, Posting); Post now skips the wait.') : 'Watch each draft, fix the title and caption, then approve or discard. No accounts are connected yet, so approving only marks a draft.') : 'Nothing goes out until you approve it. Approved posts drop into the schedule at the times shown.',
       hasKey: s.hasKey, keyDraft: s.keyDraft,
       pairCode: s.pairCode || '', lanAddr: s.lanAddr || '',
       stayNote: s.cloud ? 'It goes only to your own cloud server.' : 'It stays on this computer.',
@@ -1441,9 +1490,8 @@ class Component extends DCLogic {
       emptyGo: go(s.screen === 'favs' ? 'review' : 'upload'),
       pendingCount: counts.pending, approvedCount: counts.approved, discardedCount: counts.discarded,
       settingsSub: s.live ? 'Saved on your computer, so the web app and the phone app always match.' : 'Changes are saved in this browser. In the real app they are saved on your computer and shared with the phone app.',
-      setTabs: TABS.map(function (t) { return { label: t[1], on: s.setTab === t[0], pick: function () { self.setState({ setTab: t[0] }); } }; }),
+      setTabs: TABS.map(function (t) { return { label: t[1], on: s.setTab === t[0], pick: function () { self.setState({ setTab: t[0] }); if (s.live && (t[0] === 'post' || t[0] === 'grow')) self.loadGrowth(); } }; }),
       setGroups: groups,
-      showSoonLegend: groups.some(function (g) { return g.rows.some(function (r) { return r.soon; }); }),
       showAppTab: s.setTab === 'app',
       saveState: s.saveState,
       modes: modes.map(function (m) {

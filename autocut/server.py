@@ -28,7 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
-from . import describe, social
+from . import describe, growth, social
 from .pipeline import options_from, run_many
 from .render import IMAGE_EXT
 
@@ -47,6 +47,7 @@ VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi"}
 PAIR_FILE = LIBRARY / "pairing.json"
 SETTINGS_FILE = LIBRARY / "settings.json"   # the app's Settings screen; shared by the web app and the phone app
 VOICE_FILE = LIBRARY / "voice.json"
+GROWTH_FILE = LIBRARY / "growth.json"       # views summary: learned posting times, median views, last check
 # Cloud mode (for a future hosted version): nobody counts as "this computer"; every phone or browser must pair once, with the
 # code from CREATOR_PAIR_CODE.
 CLOUD = os.environ.get("CREATOR_CLOUD") == "1"
@@ -179,6 +180,12 @@ def process_job(job_id: str) -> None:
         for dr in result["drafts"]:
             dr.setdefault("picker", result.get("plan_source"))
         copy = write_copy(result["drafts"], d)
+        for dr in result["drafts"]:   # teasers keep the call to action, whatever the texts say
+            cta = (dr.get("cta") or "").strip()
+            if cta:
+                for k in ("caption", "description"):
+                    if dr.get(k) is not None and cta.lower() not in str(dr.get(k)).lower():
+                        dr[k] = (str(dr.get(k) or "").rstrip() + "\n\n" + cta).strip()
         for dr in result["drafts"]:   # YouTube chapters on the long-form, on the edited timeline
             if dr.get("chapters") and dr.get("description") is not None and "0:00" not in dr["description"]:
                 dr["description"] = (dr["description"].rstrip() + "\n\n" + dr["chapters"]).strip()
@@ -283,7 +290,7 @@ def poster() -> None:
                                  dr.get("caption", ""), dr.get("kind") != "Long-form", float(dr.get("seconds") or 0),
                                  dr.get("description", ""), dr.get("hashtags", ""))
             set_post(job_id, draft_id, platform, status="done", url=res.get("url", ""), note=res.get("note", ""),
-                     caption=res.get("caption", ""), at=time.time())
+                     caption=res.get("caption", ""), at=time.time(), id=str(res.get("id") or ""))
             print(f"Posted {draft_id} to {platform}: {res.get('url') or res.get('note')}")
         except Exception as e:
             if not isinstance(e, social.SocialError):
@@ -293,6 +300,165 @@ def poster() -> None:
                 set_post(job_id, draft_id, platform, status="error", error=msg[:400])
             except Exception:
                 traceback.print_exc()
+
+
+# ---------- schedule: approved drafts wait for their platform's next slot ----------
+
+def schedule_post(job: dict, dr: dict, platform: str, st: dict | None, now_: bool = False) -> dict:
+    """What happens to one approved draft on one platform: posted now, given a slot, or (a promo teaser whose
+    long-form isn't approved yet) left waiting. Caller holds _lock and saves the job."""
+    st = st or {}
+    now = time.time()
+    after = now
+    if dr.get("kind") == "Teaser" and not now_:
+        lt = growth.long_time(job)
+        if lt is None:
+            return {"status": "waiting", "note": "Waits for the long-form video to be approved."}
+        after = max(now, lt + growth.teaser_delay(st) + (30 * 60 if not growth.scheduled(st) else 0))
+    if now_ or (not growth.scheduled(st) and after <= now + 60):
+        return {"status": "queued", "slot": now}
+    if not growth.scheduled(st):
+        return {"status": "scheduled", "slot": after}
+    taken = growth.taken_slots(all_jobs(), platform)
+    learned = (_read(GROWTH_FILE).get("learned") or {})
+    return {"status": "scheduled", "slot": growth.next_slot(st, platform, after, taken, learned)}
+
+
+def scheduler() -> None:
+    """Every 20 s: send posts whose slot has come; give waiting teasers a slot once their long-form has one.
+    Only runs while the app is open; a slot missed while the computer was off posts as soon as it's back."""
+    while True:
+        time.sleep(20)
+        try:
+            due = []
+            st = load_settings() or {}
+            with _lock:
+                for job in all_jobs():
+                    changed = False
+                    for dr in job.get("drafts") or []:
+                        for platform, post in (dr.get("posts") or {}).items():
+                            if post.get("status") == "waiting" and growth.long_time(job) is not None:
+                                post.update(schedule_post(job, dr, platform, st))
+                                changed = True
+                            if post.get("status") == "scheduled" and float(post.get("slot") or 0) <= time.time():
+                                post["status"] = "queued"
+                                due.append((job["id"], dr["id"], platform))
+                                changed = True
+                    if changed:
+                        save(job)
+            for item in due:
+                _posts.put(item)
+        except Exception:
+            traceback.print_exc()
+
+
+# ---------- views: read them now and then, learn posting times, queue reposts of top performers ----------
+
+STATS_EVERY = 3 * 3600      # how often each post's views are read
+STATS_WINDOW = 60 * 86400   # posts older than this aren't read any more
+
+
+def refresh_views() -> dict:
+    now = time.time()
+    errors = {}
+    todo = []
+    for job in all_jobs():
+        for dr in job.get("drafts") or []:
+            for platform, post in (dr.get("posts") or {}).items():
+                if (post.get("status") == "done" and post.get("id") and platform != "tiktok"
+                        and now - float(post.get("at") or 0) < STATS_WINDOW
+                        and now - float(post.get("views_at") or 0) >= STATS_EVERY - 60):
+                    todo.append((job["id"], dr["id"], platform, post["id"]))
+    for job_id, draft_id, platform, pid in todo:
+        if platform in errors:
+            continue
+        try:
+            v = social.views(platform, pid)
+            if v is not None:
+                set_post(job_id, draft_id, platform, views=v, views_at=time.time(), views_error="")
+        except KeyError:          # job deleted meanwhile
+            pass
+        except social.SocialError as e:
+            errors[platform] = str(e)[:300]
+        except Exception as e:
+            errors[platform] = f"{type(e).__name__}: {e}"[:300]
+    jobs = all_jobs()
+    summary = {"checked": now, "errors": errors, "learned": growth.learn_times(jobs),
+               "medians": growth.medians(jobs), "reposts": []}
+    st = load_settings() or {}
+    if st.get("repost"):
+        connected = [k for k, v in social.status().items() if isinstance(v, dict) and v.get("connected")]
+        for c in growth.repost_candidates(jobs, st, connected):
+            rid = make_repost(c["job"], c["draft"], c["to"])
+            if rid:
+                summary["reposts"].append({**c, "id": rid})
+    prev = _read(GROWTH_FILE)
+    summary["repost_log"] = (prev.get("repost_log") or [])[-50:] + [dict(r, at=now) for r in summary["reposts"]]
+    GROWTH_FILE.write_text(json.dumps(summary, indent=1), encoding="utf-8")
+    return summary
+
+
+def make_repost(job_id: str, draft_id: str, to: list[str]) -> str | None:
+    """A copy of a top performer in the review queue, with fresh texts, aimed at `to`. Same video file."""
+    with _lock:
+        job = load(job_id)
+        src = next((d for d in job.get("drafts") or [] if d["id"] == draft_id), None)
+        if src is None or any(d.get("repost_of") == draft_id for d in job["drafts"]):
+            return None
+        new = {k: v for k, v in src.items() if k not in ("posts", "status", "priv", "fav", "copy_source")}
+        new.update(id=f"r-{draft_id}", repost_of=draft_id, repost_to=to, created_at=time.time(), status="pending",
+                   priv="", reason=f"Repost: did {_lift(job, src)} your usual views. Fresh title and caption.")
+        job["drafts"].append(new)
+        save(job)
+    try:   # new texts, so the repost doesn't read like a duplicate
+        copy = write_copy([new], LIBRARY / job_id)
+        with _lock:
+            job = load(job_id)
+            for dr in job["drafts"]:
+                if dr["id"] == new["id"] and not dr.get("posts"):
+                    for k in ("title", "caption", "description", "hashtags", "copy_source"):
+                        if k in new:
+                            dr[k] = new[k]
+            save(job)
+        print(f"Repost of {draft_id} ready for review ({copy.get('source')})")
+    except Exception:
+        traceback.print_exc()
+    return new["id"]
+
+
+def _lift(job: dict, dr: dict) -> str:
+    med = growth.medians(all_jobs())
+    best = 0.0
+    for platform, p in (dr.get("posts") or {}).items():
+        if platform in med and isinstance(p.get("views"), (int, float)):
+            best = max(best, p["views"] / max(med[platform]["median"], 1))
+    return f"{best:.1f}x" if best else "better than"
+
+
+def stats_loop() -> None:
+    time.sleep(120)
+    while True:
+        try:
+            refresh_views()
+        except Exception:
+            traceback.print_exc()
+        time.sleep(STATS_EVERY)
+
+
+def growth_status() -> dict:
+    """For the Settings screen: learned times, medians, last check, and each platform's next free slot."""
+    g = _read(GROWTH_FILE)
+    st = load_settings() or {}
+    jobs = all_jobs()
+    nxt = {}
+    if growth.scheduled(st):
+        for p in growth.PLATFORMS:
+            nxt[p] = growth.next_slot(st, p, time.time(), growth.taken_slots(jobs, p), g.get("learned") or {})
+    queued = sum(1 for j in jobs for dr in j.get("drafts") or [] for x in (dr.get("posts") or {}).values()
+                 if x.get("status") in ("scheduled", "waiting"))
+    return {"checked": g.get("checked"), "errors": g.get("errors") or {}, "learned": g.get("learned") or {},
+            "medians": g.get("medians") or {}, "reposts": (g.get("repost_log") or [])[-10:], "next": nxt,
+            "scheduled": queued, "min_learn": growth.MIN_LEARN, "min_median": growth.MIN_MEDIAN}
 
 
 def recover_posts() -> None:
@@ -497,6 +663,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"jobs": all_jobs()})
             if path == "/api/settings":
                 return self.send_json({"settings": load_settings()})
+            if path == "/api/growth":
+                return self.send_json(growth_status())
             if path == "/api/social":
                 st = social.status()
                 st["redirects"] = {p: social.redirect_uri(p, PORT) for p in social.PLATFORMS}
@@ -651,6 +819,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(job)
             if path == "/api/settings":
                 return self.send_json({"settings": save_settings(self.read_json())})
+            if path == "/api/growth/refresh":     # read views now instead of waiting for the next check
+                refresh_views()
+                return self.send_json(growth_status())
             if path == "/api/key":
                 key = str(self.read_json().get("key", "")).strip()
                 KEY_FILE.write_text(key, encoding="utf-8")
@@ -718,7 +889,8 @@ class Handler(BaseHTTPRequestHandler):
         if any(p.get("status") in ("queued", "posting") for p in (dr.get("posts") or {}).values()):
             return self.fail(409, "This video is uploading to a platform right now. Try again when that's done.")
         name = str(dr.get("file") or "")
-        if SAFE_NAME.match(name):
+        shared = any(x is not dr and x.get("file") == name for x in drafts)   # a repost uses the same video
+        if SAFE_NAME.match(name) and not shared:
             for f in (LIBRARY / job_id / name, (LIBRARY / job_id / name).with_suffix(".ass")):
                 with contextlib.suppress(OSError):
                     f.unlink()
@@ -857,8 +1029,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json({"music": safe + ext})
 
     def publish(self, job_id, draft_id):
-        wanted = self.read_json().get("platforms") or []
+        body = self.read_json()
+        wanted = body.get("platforms") or []
+        now_ = bool(body.get("now"))
         st = social.status()
+        prefs = load_settings() or {}
         with _lock:
             job = load(job_id)
             dr = next((d for d in job["drafts"] if d["id"] == draft_id), None)
@@ -871,8 +1046,9 @@ class Handler(BaseHTTPRequestHandler):
                     continue
                 if (posts.get(p) or {}).get("status") in ("queued", "posting", "done"):
                     continue          # never post the same draft twice to one platform
-                posts[p] = {"status": "queued"}
-                queued.append(p)
+                posts[p] = schedule_post(job, dr, p, prefs, now_)
+                if posts[p]["status"] == "queued":
+                    queued.append(p)
             save(job)
         for p in queued:
             _posts.put((job_id, draft_id, p))
@@ -885,6 +1061,9 @@ class Handler(BaseHTTPRequestHandler):
             for dr in job["drafts"]:
                 if dr["id"] == draft_id:
                     dr.update(patch)
+                    if patch.get("status") and patch["status"] != "approved":   # back to waiting: drop its slots
+                        dr["posts"] = {k: v for k, v in (dr.get("posts") or {}).items()
+                                       if v.get("status") not in ("scheduled", "waiting")}
                     save(job)
                     return self.send_json(dr)
         self.fail(404, "no such draft")
@@ -898,6 +1077,8 @@ def serve(host: str, port: int) -> Server:
     BACKEND.start()
     recover_posts()
     threading.Thread(target=poster, daemon=True).start()
+    threading.Thread(target=scheduler, daemon=True).start()
+    threading.Thread(target=stats_loop, daemon=True).start()
     return Server((host, port), Handler)
 
 

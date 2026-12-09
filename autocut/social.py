@@ -203,7 +203,7 @@ def auth_url(platform: str, port: int) -> str:
         return "https://www.tiktok.com/v2/auth/authorize/?" + urllib.parse.urlencode(q)
     scopes = ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "business_management"]
     if platform == "instagram":
-        scopes += ["instagram_basic", "instagram_content_publish"]
+        scopes += ["instagram_basic", "instagram_content_publish", "instagram_manage_insights"]
     q = {"client_id": keys["client_id"], "redirect_uri": redirect_uri(platform, port), "state": state,
          "response_type": "code", "scope": ",".join(scopes)}
     return f"https://www.facebook.com/{GRAPH}/dialog/oauth?" + urllib.parse.urlencode(q)
@@ -350,6 +350,54 @@ def publish(platform: str, video: Path, title: str, caption: str, short: bool, s
     res = _publish_tiktok(video)
     res["caption"] = c["text"]          # TikTok's inbox upload can't carry text; the app shows it to copy
     return res
+
+
+# ---------- views (for reposting top performers and learning posting times) ----------
+
+def views(platform: str, post_id: str) -> int | None:
+    """How often a post was watched so far, or None where the platform doesn't tell this app (TikTok inbox uploads
+    have no post ID). Raises SocialError with a readable message (e.g. a connection that needs renewing)."""
+    if not post_id:
+        return None
+    if platform == "youtube":
+        res, _ = _req("GET", "https://www.googleapis.com/youtube/v3/videos",
+                      params={"part": "statistics", "id": post_id},
+                      headers={"Authorization": f"Bearer {_youtube_token()}"})
+        items = res.get("items") or []
+        return int((items[0].get("statistics") or {}).get("viewCount", 0)) if items else None
+    g = f"https://graph.facebook.com/{GRAPH}"
+    if platform == "instagram":
+        acct = _get("instagram")
+        if not acct.get("page_token"):
+            raise SocialError("Instagram is not connected.")
+        try:
+            res, _ = _req("GET", f"{g}/{post_id}/insights", params={"metric": "views"},
+                          headers={"Authorization": f"OAuth {acct['page_token']}"})
+        except SocialError as e:
+            raise SocialError(f"Instagram didn't share views ({e}). Connect Instagram again so the app may read "
+                              "insights.") from None
+        return _metric(res, ("views",))
+    if platform == "facebook":
+        acct = _get("facebook")
+        if not acct.get("page_token"):
+            raise SocialError("Facebook is not connected.")
+        res, _ = _req("GET", f"{g}/{post_id}/video_insights", headers={"Authorization": f"OAuth {acct['page_token']}"})
+        # Reels report plays, Page videos report views.
+        return _metric(res, ("blue_reels_play_count", "fb_reels_total_plays", "total_video_views"))
+    return None
+
+
+def _metric(res: dict, names: tuple[str, ...]) -> int | None:
+    found = {}
+    for row in res.get("data") or []:
+        vals = row.get("values") or []
+        v = vals[-1].get("value") if vals else row.get("total_value", {}).get("value")
+        if isinstance(v, (int, float)):
+            found[row.get("name")] = int(v)
+    for n in names:
+        if n in found:
+            return found[n]
+    return None
 
 
 def _clean_title(title: str) -> str:
