@@ -28,7 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
-from . import describe, growth, social
+from . import describe, growth, social, tunnel
 from .pipeline import options_from, run_many
 from .render import IMAGE_EXT
 
@@ -54,6 +54,11 @@ CLOUD = os.environ.get("CREATOR_CLOUD") == "1"
 OPEN_PATHS = {"/api/hello", "/pair", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/sw.js"}            # reachable before pairing (discovery + the pairing form)
 _posts: "queue.Queue[tuple[str, str, str]]" = queue.Queue()   # (job id, draft id, platform)
 PORT = 8765
+# Requests from the internet arrive through a Cloudflare tunnel: cloudflared (started by this app, see tunnel.py) passes
+# them to this second port, which listens on this computer only. Nothing arriving there counts as "this computer", and
+# pairing is off there: a phone pairs once on home Wi-Fi and then carries the long random key (token) to the tunnel.
+REMOTE_PORT = 8766
+REMOTE_MAX_BODY = 90 * 1024 * 1024   # Cloudflare refuses request bodies over 100 MB; uploads go in 8 MB pieces
 
 # ---------- job storage ----------
 # Job records and the video files live in LIBRARY on this computer. A hosted version can swap
@@ -529,6 +534,14 @@ background:linear-gradient(135deg,#7C3AED,#DB2777);color:#fff}.err{color:#FCA5A5
 required autofocus aria-label="Pairing code"><br><br><button style="width:100%%">Pair</button></form></main></body></html>"""
 
 
+REMOTE_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Creator App</title>
+<style>body{margin:0;font-family:Inter,system-ui,sans-serif;background:#0A0A0F;color:#F4F4F7;display:flex;justify-content:center}
+main{max-width:420px;padding:56px 24px}p{color:#A6A6B8;line-height:1.5}</style></head><body><main>
+<h1>Pair on home Wi-Fi first</h1><p>For safety, a phone can only be paired while it is on the same Wi-Fi as the computer.
+Connect to your home Wi-Fi, open the Creator App phone app once, and it works from anywhere after that.</p></main></body></html>"""
+
+
 def build_id() -> str:
     """Changes whenever the app page on this computer is updated, so open phones and browsers reload themselves."""
     try:
@@ -668,6 +681,8 @@ class Handler(BaseHTTPRequestHandler):
                                       "claude_key": bool(os.environ.get("ANTHROPIC_API_KEY")),
                                       "multi": MAX_FILES, "music": music_file().name if music_file() else "",
                                       "voice": load_voice(), "build": build_id()})
+            if path == "/api/remote":   # the phone app learns the tunnel address and its key here (paired phones only)
+                return self.send_json({"url": tunnel.public_url(), "token": _pair["token"]})
             if path == "/api/jobs":
                 return self.send_json({"jobs": all_jobs()})
             if path == "/api/settings":
@@ -1078,6 +1093,48 @@ class Handler(BaseHTTPRequestHandler):
         self.fail(404, "no such draft")
 
 
+class RemoteHandler(Handler):
+    """Requests from the internet, passed on by the Cloudflare tunnel. Only phones already paired on home Wi-Fi get in."""
+
+    def is_local(self) -> bool:
+        return False
+
+    def send_pair_page(self, err=""):
+        self.send_html(REMOTE_PAGE, 401)
+
+    def pair(self):
+        n = min(int(self.headers.get("Content-Length") or 0), 1000)
+        self.rfile.read(n)
+        return self.send_pair_page()
+
+    def too_big(self) -> bool:
+        if int(self.headers.get("Content-Length") or 0) <= REMOTE_MAX_BODY:
+            return False
+        self.close_connection = True
+        self.fail(413, "Too big to send over the internet in one piece. Update the app on the computer and try again.")
+        return True
+
+    def do_POST(self):
+        if not self.too_big():
+            super().do_POST()
+
+    def do_PUT(self):
+        if not self.too_big():
+            super().do_PUT()
+
+
+def serve_remote() -> None:
+    """Start the tunnel's entrance (this computer only) and, if it was set up, the tunnel itself."""
+    try:
+        remote = Server(("127.0.0.1", REMOTE_PORT), RemoteHandler)
+    except OSError:
+        print(f"Port {REMOTE_PORT} is busy, so the phone app can't reach this computer from outside home right now.")
+        return
+    threading.Thread(target=remote.serve_forever, daemon=True).start()
+    if tunnel.start(REMOTE_PORT):
+        print(f"  From anywhere: the phone app uses {tunnel.public_url()} when it's not on your home Wi-Fi.\n")
+
+
 def serve(host: str, port: int) -> Server:
     """Set up storage, pairing and the worker, and return the web server (not yet serving)."""
     LIBRARY.mkdir(parents=True, exist_ok=True)
@@ -1114,6 +1171,7 @@ def main() -> None:
         where = ", ".join(f"{ip}:{args.port}" for ip in lan_addresses()) or "(no home network found)"
         print(f"\n  Phones on your Wi-Fi: open http://{where.split(',')[0]}  pairing code  {_pair['code']}\n"
               "  If Windows asks whether to allow Python on networks, tick both boxes and click Allow.\n")
+    serve_remote()
     if not args.no_browser:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     try:

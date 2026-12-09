@@ -46,3 +46,14 @@ jobs:
           gh release create android-latest CreatorApp.apk --target "$GITHUB_SHA" --prerelease \
             --title "Creator App for Android (build $GITHUB_RUN_NUMBER)" \
             --notes "Open this page on your Android phone and tap CreatorApp.apk to install or update."
+      - name: Publish test build
+        # Pull requests from this repository: a test APK to try before merging (link in the PR's checks).
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk CreatorApp-test.apk
+          gh release delete android-test --yes --cleanup-tag || true
+          gh release create android-test CreatorApp-test.apk --target "${{ github.event.pull_request.head.sha }}" --prerelease \
+            --title "Creator App for Android: TEST build of PR ${{ github.event.pull_request.number }}" \
+            --notes "Test build, not yet merged. Uninstall the old app first."

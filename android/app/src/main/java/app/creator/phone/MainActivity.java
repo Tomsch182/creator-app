@@ -9,6 +9,8 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
@@ -25,6 +27,7 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -48,12 +51,17 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+
+import org.json.JSONObject;
 
 /**
  * Creator App for Android: a window onto the Creator App running on your computer.
  * It finds the computer on your home Wi-Fi by itself (port 8765), remembers it, and shows the same screens
  * as the computer's browser. The computer does all the cutting; the phone uploads and reviews.
+ * Away from home Wi-Fi it uses the computer's internet address (a Cloudflare tunnel, if set up on the computer),
+ * and it switches between the two by itself when the phone joins or leaves the Wi-Fi.
  */
 public class MainActivity extends Activity {
     static final int PORT = 8765;
@@ -71,6 +79,10 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private volatile boolean searching;
+    private final AtomicBoolean choosing = new AtomicBoolean();
+    private String current;                                  // the address the app is showing now
+    private long learnedAt;
+    private ConnectivityManager.NetworkCallback netWatch;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -91,26 +103,173 @@ public class MainActivity extends Activity {
 
         if (saved != null && web.restoreState(saved) != null) {
             status.setVisibility(View.GONE);
+            current = web.getUrl() == null ? null : baseOf(web.getUrl());
         } else {
             connect();
         }
+        watchNetwork();
     }
 
     // ---------- finding the computer ----------
 
     private void connect() {
-        String last = prefs.getString("server", null);
+        if (!choosing.compareAndSet(false, true)) return;
         showStatus("Looking for your computer…",
-                "Make sure Creator App is running on your computer (the black window is open) and this phone is on the same Wi-Fi.",
+                "Make sure Creator App is running on your computer (the black window is open).",
                 true);
         new Thread(() -> {
-            String found = null;
-            if (last != null && isCreatorApp(last, 2500)) found = last;
-            if (found == null) found = scan();
-            String result = found;
+            String result;
+            try {
+                result = choose();
+            } finally {
+                choosing.set(false);
+            }
             ui.post(() -> {
                 if (result != null) open(result);
                 else notFound();
+            });
+        }).start();
+    }
+
+    /**
+     * Where to reach the computer right now: directly over home Wi-Fi if it answers there, otherwise its internet
+     * address (the tunnel). Null if neither answers. Slow (up to ~10 s): never on the UI thread.
+     */
+    private String choose() {
+        String last = prefs.getString("server", null);
+        String remote = prefs.getString("remote", null);
+        String token = prefs.getString("token", null);
+        // Ask the internet address at the same time, so being away from home doesn't take longer than the Wi-Fi search.
+        AtomicReference<Boolean> remoteOk = new AtomicReference<>();
+        Thread probe = null;
+        if (remote != null && token != null) {
+            probe = new Thread(() -> remoteOk.set(remoteWorks(remote, token)));
+            probe.start();
+        }
+        if (last != null && isCreatorApp(last, 2000)) return last;
+        String found = scan();
+        if (found != null) return found;
+        if (probe != null) {
+            try { probe.join(10000); } catch (InterruptedException ignored) { }
+            if (Boolean.TRUE.equals(remoteOk.get())) return remote;
+        }
+        return null;
+    }
+
+    /** True if the computer answers at its internet address and still accepts this phone's key. */
+    static boolean remoteWorks(String remote, String token) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(remote + "api/remote").openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(8000);
+            c.setRequestProperty("Cookie", "ca_token=" + token);
+            return c.getResponseCode() == 200;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    /** On home Wi-Fi: ask the computer for its internet address and this phone's key, for when we're away. */
+    private void learnRemote(String base) {
+        if (!base.startsWith("http://") || System.currentTimeMillis() - learnedAt < 60000) return;
+        learnedAt = System.currentTimeMillis();
+        String cookie = CookieManager.getInstance().getCookie(base);
+        new Thread(() -> {
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL(base + "api/remote").openConnection();
+                c.setConnectTimeout(4000);
+                c.setReadTimeout(4000);
+                if (cookie != null) c.setRequestProperty("Cookie", cookie);
+                if (c.getResponseCode() != 200) { learnedAt = 0; return; }   // not paired yet (or an older app)
+                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+                InputStream in = c.getInputStream();
+                byte[] b = new byte[4096];
+                for (int n; (n = in.read(b)) > 0; ) buf.write(b, 0, n);
+                JSONObject j = new JSONObject(buf.toString("UTF-8"));
+                String url = j.optString("url", ""), token = j.optString("token", "");
+                if (url.startsWith("https://") && !token.isEmpty()) {
+                    if (!url.endsWith("/")) url += "/";
+                    prefs.edit().putString("remote", url).putString("token", token).apply();
+                    String u = url;
+                    ui.post(() -> setRemoteCookie(u, token));
+                } else {
+                    prefs.edit().remove("remote").remove("token").apply();
+                }
+            } catch (Exception ignored) {
+                learnedAt = 0;
+            } finally {
+                if (c != null) c.disconnect();
+            }
+        }).start();
+    }
+
+    private static void setRemoteCookie(String remote, String token) {
+        CookieManager cm = CookieManager.getInstance();
+        cm.setCookie(remote, "ca_token=" + token + "; Max-Age=315360000; Path=/; Secure; HttpOnly");
+        cm.flush();
+    }
+
+    static String baseOf(String url) {
+        try {
+            URL u = new URL(url);
+            return u.getProtocol() + "://" + u.getAuthority() + "/";
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    // ---------- switching between home Wi-Fi and the internet by itself ----------
+
+    private final Runnable recheck = this::recheck;
+
+    private void watchNetwork() {
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm == null) return;
+        netWatch = new ConnectivityManager.NetworkCallback() {
+            @Override public void onAvailable(Network n) { soon(2500); }
+            @Override public void onLost(Network n) { soon(2500); }
+        };
+        try {
+            cm.registerDefaultNetworkCallback(netWatch);
+        } catch (Exception e) {
+            netWatch = null;
+        }
+    }
+
+    private void soon(long ms) {
+        ui.removeCallbacks(recheck);
+        ui.postDelayed(recheck, ms);
+    }
+
+    /** The phone joined or left a network: use home Wi-Fi if the computer is there now, the internet otherwise. */
+    private void recheck() {
+        if (status.getVisibility() == View.VISIBLE) {      // "can't find your computer" (or still looking)
+            if (buttons.getVisibility() == View.VISIBLE) connect();
+            return;
+        }
+        if (!choosing.compareAndSet(false, true)) { soon(5000); return; }
+        new Thread(() -> {
+            String best;
+            try {
+                best = choose();
+            } finally {
+                choosing.set(false);
+            }
+            ui.post(() -> {
+                if (best == null || best.equals(current)) return;
+                if (best.startsWith("http://") && current != null && current.startsWith("https://")) {
+                    // Back home. Don't cut off an upload that's still going over the internet; switch afterwards.
+                    web.evaluateJavascript("(window.caBusy && window.caBusy()) ? 1 : 0", v -> {
+                        if ("1".equals(v)) soon(30000);
+                        else open(best);
+                    });
+                } else {
+                    open(best);
+                }
             });
         }).start();
     }
@@ -186,7 +345,18 @@ public class MainActivity extends Activity {
     }
 
     private void open(String base) {
-        prefs.edit().putString("server", base).apply();
+        boolean home = base.startsWith("http://");
+        if (home) {
+            prefs.edit().putString("server", base).apply();
+        } else {
+            String token = prefs.getString("token", null);
+            if (token != null) setRemoteCookie(base, token);
+        }
+        if (current != null && !current.equals(base)) {
+            Toast.makeText(this, home ? "On home Wi-Fi: connected straight to your computer"
+                    : "Away from home: connected to your computer over the internet", Toast.LENGTH_SHORT).show();
+        }
+        current = base;
         status.setVisibility(View.GONE);
         web.loadUrl(base);
     }
@@ -197,6 +367,10 @@ public class MainActivity extends Activity {
                         + "2. Put this phone on the same Wi-Fi as the computer (not mobile data).\n\n"
                         + "3. If Windows asked whether to allow Python, it must be allowed. Close the black window, "
                         + "start it again and click Allow.\n\n"
+                        + (prefs.getString("remote", null) != null
+                            ? "Away from home, the computer must be on, online, and running Creator App.\n\n"
+                            : "To use the app away from home, set up internet access on the computer (tunnel-setup.bat), "
+                            + "then open this app once on home Wi-Fi.\n\n")
                         + "Then tap Try again.",
                 false);
     }
@@ -245,6 +419,18 @@ public class MainActivity extends Activity {
             @Override
             public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
                 if (req.isForMainFrame()) connect(); // computer went away or changed address
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView v, WebResourceRequest req, WebResourceResponse res) {
+                // Cloudflare answers 502/530 when the computer or the app is off: look again (maybe we're home now).
+                if (req.isForMainFrame() && res.getStatusCode() >= 500) connect();
+            }
+
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                String base = baseOf(url);
+                if (base != null && base.equals(current)) learnRemote(base);
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -355,6 +541,23 @@ public class MainActivity extends Activity {
         if (fullView != null) { leaveFullscreen(); return; }
         if (status.getVisibility() != View.VISIBLE && web.canGoBack()) web.goBack();
         else super.onBackPressed();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (current != null) soon(800);   // may have moved between Wi-Fi and mobile data while away
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (netWatch != null) {
+            try {
+                ((ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netWatch);
+            } catch (Exception ignored) { }
+        }
+        ui.removeCallbacks(recheck);
+        super.onDestroy();
     }
 
     @Override

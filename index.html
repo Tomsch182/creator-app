@@ -747,6 +747,7 @@ class Component extends DCLogic {
   }
   componentDidMount() {
     var self = this;
+    window.caBusy = function () { return !!self.state.uploading; };  // the phone app asks before switching Wi-Fi/internet
     var q0 = new URLSearchParams(location.search);
     if (q0.get('screen')) this.setState({ screen: q0.get('screen'), setTab: q0.get('tab') || 'cut' });
     try { window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', function () { self.applyTheme(self.state.set.theme); self.setState({}); }); } catch (e) {}
