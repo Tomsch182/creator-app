@@ -178,10 +178,12 @@ Tasks:
 2. Short-form clips (TikTok, Reels, Shorts). Propose up to {k} candidates; the best {n} will be used. Each is one or more spans (start/end in seconds, in playing order, normally in time order) that together run {min_s}-{max_s} seconds{short_note}.
    - Open on the strongest visual moment or one that makes people stay: a rider flying past close to the camera, a crash, a jump, a reaction, a reveal. Never open on an empty frame, a pan across nothing, people standing around, or the camera being set up.
    - End on a payoff: the pass, the landing, the finish, the reaction, the laugh. Don't stop mid-action.
-   - Use several spans to cut out dead stretches inside a moment (empty track between two riders, waiting, the camera pointing at the ground). Each span at least 1.5 s; place cuts where the action moves on, not in the middle of a movement.
+   - Use several spans to cut out every dead stretch inside a moment, even short ones of 1-2 s: an empty track between two riders, waiting, someone's back blocking the lens, the camera pointing at the ground. A span starts as the subject enters or the action starts and ends as it leaves or finishes. Each span at least 1.5 s; never cut in the middle of a movement.
+   - The last span must end on the payoff itself, not after it: end as the rider leaves the frame or the reaction peaks. Never let a clip trail off onto an empty frame, a random face or a pan across tables.
+   - Each candidate should show something different: don't propose two candidates of the same action (the same corner with the same riders) unless they are clearly different moments.
    - Prefer moments where the subject is big and clear in frame over distant specks.
    - Score each 1-10: hook_score (first 2 seconds), payoff_score (ending), standalone_score (makes sense to a stranger), energy_score. Be honest: a calm, empty or blurry stretch scores low.
-   - title: a catchy post title based only on what is visible. on_screen_hook: 2-6 punchy words shown on screen in the first seconds. Don't invent names, places or results you can't see.
+   - title: a catchy post title based only on what is visible. on_screen_hook: 2-6 punchy words shown on screen in the first seconds (plain text, no emoji). Don't invent names, places or results you can't see.
    - Candidates must not overlap each other.
 
 3. best_seconds: the 1-3 strongest stretches of 2-6 seconds each (for a highlight reel of several videos), best first.
@@ -189,6 +191,13 @@ Tasks:
 4. longform_drop: stretches the full-length edit is better without: empty or near-black frames, the camera pointing at the ground or a pocket, long waits with nothing happening, accidental recording at the start or end. Keep anything with action or atmosphere. Empty list if none.
 
 5. longform_title: a working title for the full-length video."""
+
+
+def plain(text: str) -> str:
+    """On-screen text without emoji: the caption font has none, so they render as black blobs."""
+    import re
+    t = re.sub("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D\U000E0000-\U000E007F]", "", text)
+    return re.sub(r"\s{2,}", " ", t).strip()
 
 
 def _spans(items, duration: float, cuts: list[float]) -> list[tuple[float, float]]:
@@ -237,11 +246,13 @@ def plan_silent(video: Path, name: str, width: int, height: int, duration: float
     title, summary}. Raises when Claude or the frames aren't available (the caller falls back to visual.py)."""
     import anthropic
 
-    max_frames = 60 if duration <= 120 else 84
-    jpegs = video_sheets(video, width, height, duration, max_frames, cache)
+    # Twice a second for clips up to a minute (riders cross a frame in 1-2 s), sparser for longer videos.
+    every = 0.5 if duration <= 60 else 1.0
+    max_frames = 120 if duration <= 60 else 84 if duration <= 300 else 96
+    jpegs = video_sheets(video, width, height, duration, max_frames, cache, every)
     if not jpegs:
         raise RuntimeError("no frames")
-    step, _ = sample_times(duration, max_frames)
+    step, _ = sample_times(duration, max_frames, every)
     k = max(n + 2, round(n * 1.6))
     short_note = ""
     shortest = min_s * 0.8   # GUESS: a little under the creator's minimum is fine, a 5 s "short" is not
@@ -282,8 +293,9 @@ def plan_silent(video: Path, name: str, width: int, height: int, duration: float
         secs = sum(b - a for a, b in spans)
         if secs < shortest:
             continue
-        clip = Clip(min(a for a, _ in spans), max(b for _, b in spans), c["title"], c["on_screen_hook"],
-                    c["reason"], spans=spans, score=round(score(c), 2), overlay=c["on_screen_hook"])
+        hook = plain(c["on_screen_hook"])
+        clip = Clip(min(a for a, _ in spans), max(b for _, b in spans), c["title"], hook,
+                    c["reason"], spans=spans, score=round(score(c), 2), overlay=hook)
         if any(not (clip.end <= x.start or clip.start >= x.end) for x in clips):
             # Overlapping candidates: keep the better one (they arrive in Claude's order, not by score).
             worse = [x for x in clips if not (clip.end <= x.start or clip.start >= x.end)]
