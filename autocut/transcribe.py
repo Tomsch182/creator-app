@@ -103,6 +103,36 @@ MODEL_MB = {"tiny": 75, "base": 145, "small": 484, "medium": 1530, "large-v2": 3
             "large": 3090, "distil-large-v3": 1510, "turbo": 1620, "large-v3-turbo": 1620}
 
 
+def _real_size(f: Path) -> int:
+    """Bytes in f right now. On Windows a file that another program is still writing keeps its old size (often 0) in
+    the folder listing that stat() reads until it is closed; asking an open handle gives the real size."""
+    try:
+        with open(f, "rb") as fh:
+            return os.fstat(fh.fileno()).st_size
+    except OSError:
+        try:
+            return f.stat().st_size
+        except OSError:
+            return 0
+
+
+def _lock_held(lock: Path) -> bool:
+    """True if another program holds this huggingface_hub download lock (i.e. is downloading that file now)."""
+    try:
+        from filelock import FileLock, Timeout
+    except ImportError:
+        return False
+    try:
+        fl = FileLock(str(lock), timeout=0)
+        fl.acquire()
+    except Timeout:
+        return True
+    except OSError:
+        return False
+    fl.release()
+    return False
+
+
 def model_path(size: str, on_download=None) -> str:
     """The speech model on disk. The first time a size is used it is downloaded (75 MB to 3 GB); on_download(0..1)
     follows the download by watching the files grow, since huggingface_hub reports nothing we can hook into."""
@@ -123,7 +153,7 @@ def model_path(size: str, on_download=None) -> str:
 
     def on_disk() -> int:
         try:
-            return sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
+            return sum(_real_size(f) for f in folder.rglob("*") if f.is_file())
         except OSError:
             return 0
 
@@ -140,11 +170,20 @@ def model_path(size: str, on_download=None) -> str:
         return None
 
     def busy_elsewhere() -> bool:
-        # Another program (an earlier server, or a download window) is already fetching this model: its unfinished
-        # file keeps growing. A second download would only queue behind its lock, so don't wait for it.
-        now = time.time()
+        # Another program (an earlier server, or a download window) is already fetching this model. A second
+        # download would only queue behind its lock, so don't wait for it. Best sign: huggingface_hub's lock for the
+        # file is held. Otherwise: an unfinished file grows over a couple of seconds (real sizes; on Windows the
+        # listing's size and time don't move while another program writes it, so they can't be used).
         try:
-            return any(now - f.stat().st_mtime < 120 for f in folder.rglob("*.incomplete"))
+            locks = Path(constants.HF_HUB_CACHE) / ".locks" / folder.name
+            if locks.is_dir() and any(_lock_held(f) for f in locks.glob("*.lock")):
+                return True
+            parts = list(folder.rglob("*.incomplete"))
+            if not parts:
+                return False
+            before = [_real_size(f) for f in parts]
+            time.sleep(2)
+            return any(_real_size(f) > b for f, b in zip(parts, before))
         except OSError:
             return False
 
