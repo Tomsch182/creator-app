@@ -2,283 +2,402 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Creator App preview</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Creator App</title>
 <link rel="icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#18181B">
+<meta name="theme-color" content="#0A0A0F">
 <link rel="apple-touch-icon" href="icon-192.png">
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});</script>
-<style>x-dc{display:none}</style>
+<style>x-dc{display:none}body{margin:0;background:#0A0A0F}</style>
 <script src="./support.js"></script>
 </head>
 <body>
 <x-dc>
 <helmet>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
 <style>
-body{margin:0}
-a{color:#2448C9}a:hover{color:#18318F}
-button{font-family:inherit;font-size:14px;cursor:pointer}
-button:disabled{cursor:not-allowed;opacity:.55}
-.pill{min-height:44px;padding:10px 16px;border-radius:999px;border:1px solid #D4D4D8;font-weight:500}
-.btn{min-height:44px;padding:10px 18px;border-radius:10px;border:1px solid #D4D4D8;background:#fff;color:#18181B;font-weight:600}
-.primary{background:#2448C9;border-color:#2448C9;color:#fff}
-.card{background:#fff;border:1px solid #E4E4E7;border-radius:14px;padding:20px}
-.guess{display:inline-block;background:#FDECC8;color:#6B4100;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border-radius:6px;vertical-align:middle}
-.lbl{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#52525B;margin:0}
-input,textarea,select{font-family:inherit;font-size:15px;padding:10px 12px;border:1px solid #D4D4D8;border-radius:10px;min-height:44px;box-sizing:border-box;width:100%;background:#fff;color:#18181B}
-h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif}
-@media (max-width: 700px){
-nav[aria-label="App sections"]{flex-direction:row !important;flex-wrap:nowrap !important;overflow-x:auto;padding:12px 12px 4px !important;gap:6px !important;align-items:center;-webkit-overflow-scrolling:touch}
-nav[aria-label="App sections"]>div:first-child{display:none}
-nav[aria-label="App sections"] p.lbl{display:none}
-nav[aria-label="App sections"] button{flex:none;white-space:nowrap;gap:6px;border:1px solid #E4E4E7 !important}
-main{padding:16px 16px 72px !important}
-main h1{font-size:26px !important}
+.app{--bg:#0A0A0F;--side:rgba(12,12,18,.72);--surface:#13131B;--surface2:#1B1B25;--field:#0E0E15;--line:#25253180;--line2:#34344A;--text:#F4F4F7;--muted:#A6A6B8;--faint:#76768C;--accent-ink:#C4B5FD;--link:#C4B5FD;
+--grad:linear-gradient(135deg,#7C3AED 0%,#DB2777 100%);--chip-on:#F4F4F7;--chip-on-ink:#0A0A0F;
+--ok:#4ADE80;--ok-bg:rgba(74,222,128,.10);--warn:#FBBF24;--warn-bg:rgba(251,191,36,.10);--err:#FCA5A5;--err-bg:rgba(248,113,113,.12);--info-bg:rgba(139,92,246,.12);
+--shadow:0 1px 0 rgba(255,255,255,.04) inset,0 12px 32px rgba(0,0,0,.30);--bar:rgba(12,12,18,.86);
+color-scheme:dark;min-height:100vh;display:flex;color:var(--text);font:15px/1.5 Inter,system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;
+background:radial-gradient(1100px 560px at 85% -12%,rgba(124,58,237,.20),transparent 60%),radial-gradient(800px 480px at -10% 0%,rgba(219,39,119,.10),transparent 60%),var(--bg)}
+.app.light{--bg:#F6F6F9;--side:rgba(255,255,255,.75);--surface:#FFFFFF;--surface2:#F2F2F7;--field:#FFFFFF;--line:#E6E6EE;--line2:#D6D6E0;--text:#111118;--muted:#52525F;--faint:#737385;--accent-ink:#6D28D9;--link:#6D28D9;
+--chip-on:#111118;--chip-on-ink:#FFFFFF;--ok:#047857;--ok-bg:#E8F6EF;--warn:#8A4B00;--warn-bg:#FEF3D6;--err:#B42318;--err-bg:#FDECEC;--info-bg:#F1ECFE;
+--shadow:0 1px 2px rgba(16,16,24,.04),0 8px 24px rgba(16,16,24,.06);--bar:rgba(255,255,255,.9);color-scheme:light;
+background:radial-gradient(1100px 560px at 85% -12%,rgba(124,58,237,.10),transparent 60%),var(--bg)}
+.app *{box-sizing:border-box}
+.app a{color:var(--link)}
+.app button{font-family:inherit;font-size:14px;cursor:pointer;color:inherit}
+.app button:disabled{cursor:not-allowed;opacity:.5}
+.app :focus-visible{outline:2px solid #A78BFA;outline-offset:2px}
+.app h1,.app h2,.app h3{font-family:'Space Grotesk',Inter,sans-serif;letter-spacing:-.01em;margin:0}
+.app h1{font-size:34px;line-height:1.1;letter-spacing:-.025em}
+.app h2{font-size:19px;line-height:1.25}
+.app h3{font-size:17px;line-height:1.3}
+.app p{margin:0}
+.app input,.app textarea,.app select{font:inherit;font-size:15px;padding:10px 12px;border:1px solid var(--line2);border-radius:12px;min-height:44px;width:100%;background:var(--field);color:var(--text)}
+.app input:focus,.app textarea:focus,.app select:focus{outline:none;border-color:#8B5CF6;box-shadow:0 0 0 3px rgba(139,92,246,.25)}
+.app code{font-size:12.5px;background:var(--surface2);padding:2px 6px;border-radius:6px;overflow-wrap:anywhere}
+.side{position:sticky;top:0;height:100vh;width:252px;flex:none;padding:22px 14px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px;background:var(--side);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.brand{display:flex;align-items:center;gap:10px;margin:0 8px 18px;font-family:'Space Grotesk',Inter,sans-serif;font-weight:700;font-size:18px}
+.logo{width:32px;height:32px;border-radius:10px;background:var(--grad);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(124,58,237,.4);flex:none}
+.logo i{width:0;height:0;border-left:10px solid #fff;border-top:6px solid transparent;border-bottom:6px solid transparent;margin-left:3px}
+.nav-sec{font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin:16px 12px 6px}
+.nav-btn{display:flex;align-items:center;gap:12px;min-height:42px;padding:8px 12px;border-radius:11px;border:0;background:transparent;color:var(--muted)!important;font-weight:500;text-align:left;width:100%}
+.nav-btn:hover{background:var(--surface2);color:var(--text)!important}
+.nav-btn[aria-current=page]{background:var(--surface2);color:var(--text)!important;box-shadow:inset 0 0 0 1px var(--line2)}
+.nav-badge{margin-left:auto;font-size:12px;color:var(--faint);font-weight:600}
+.nav-badge.hot{background:var(--grad);color:#fff;border-radius:999px;padding:1px 8px}
+.ico{width:20px;height:20px;flex:none;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat}
+.i-onboard{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M9 6h11M9 12h11M9 18h11'/%3E%3Ccircle cx='4.5' cy='6' r='1.2'/%3E%3Ccircle cx='4.5' cy='12' r='1.2'/%3E%3Ccircle cx='4.5' cy='18' r='1.2'/%3E%3C/svg%3E")}
+.i-connect{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1'/%3E%3Cpath d='M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'/%3E%3C/svg%3E")}
+.i-upload{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V4M7 9l5-5 5 5'/%3E%3Cpath d='M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4'/%3E%3C/svg%3E")}
+.i-review{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='5'/%3E%3Cpath d='M10 8.5v7l6-3.5z'/%3E%3C/svg%3E")}
+.i-settings{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 7h9M19 7h1M4 17h3M13 17h7'/%3E%3Ccircle cx='16' cy='7' r='2.5'/%3E%3Ccircle cx='10' cy='17' r='2.5'/%3E%3C/svg%3E")}
+.side-foot{margin-top:auto;padding:12px;border-radius:14px;background:var(--surface);border:1px solid var(--line);font-size:12.5px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+.live-dot{display:inline-flex;align-items:center;gap:8px;font-weight:600;color:var(--text);font-size:13px}
+.live-dot:before{content:'';width:8px;height:8px;border-radius:50%;background:var(--faint)}
+.live-dot.on:before{background:#4ADE80;box-shadow:0 0 0 4px rgba(74,222,128,.18)}
+.mtop{display:none;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px 4px}
+.mtop .brand{margin:0;font-size:17px}
+.main{flex:1;min-width:0;padding:40px 40px 110px}
+.wrap{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+.wrap.narrow{max-width:760px}
+.eyebrow{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--accent-ink)}
+.sub{color:var(--muted);margin-top:8px;font-size:15.5px;max-width:640px}
+.small{font-size:13px;color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:var(--shadow)}
+.stack{display:flex;flex-direction:column;gap:12px}
+.row-wrap{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.btn{min-height:44px;padding:10px 18px;border-radius:12px;border:1px solid var(--line2);background:var(--surface2);color:var(--text)!important;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;white-space:nowrap}
+.btn:hover{border-color:var(--faint)}
+.btn.primary{background:var(--grad);border-color:transparent;color:#fff!important;box-shadow:0 8px 22px rgba(124,58,237,.32)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.ghost{background:transparent}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:13px;border-radius:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:38px;padding:7px 15px;border-radius:999px;border:1px solid var(--line2);background:transparent;color:var(--text)!important;font-weight:500;font-size:14px}
+.chip:hover{border-color:var(--faint)}
+.chip[aria-pressed=true]{background:var(--chip-on);color:var(--chip-on-ink)!important;border-color:var(--chip-on);font-weight:600}
+.swatch{width:36px;height:36px;border-radius:50%;border:2px solid var(--line2);background:var(--c);padding:0}
+.swatch[aria-pressed=true]{border-color:var(--text);box-shadow:0 0 0 3px var(--surface),0 0 0 5px var(--c)}
+.switch{flex:none;width:50px;height:30px;border-radius:15px;border:0;padding:3px;background:var(--line2);display:flex}
+.switch span{width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.switch[aria-pressed=true]{background:var(--grad);justify-content:flex-end}
+.soon{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.03em;padding:2px 8px;border-radius:999px;background:var(--warn-bg);color:var(--warn);white-space:nowrap;font-family:Inter,sans-serif}
+.okpill{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.03em;padding:2px 8px;border-radius:999px;background:var(--ok-bg);color:var(--ok);white-space:nowrap}
+.guess{display:inline-block;background:var(--warn-bg);color:var(--warn);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:6px;vertical-align:middle}
+.note{border-radius:14px;padding:12px 14px;font-size:14px;background:var(--info-bg);color:var(--text)}
+.note.warn{background:var(--warn-bg);color:var(--warn)}
+.note.err{background:var(--err-bg);color:var(--err)}
+.note.ok{background:var(--ok-bg);color:var(--ok)}
+.fg-ok{color:var(--ok)!important}.fg-warn{color:var(--warn)!important}.fg-err{color:var(--err)!important}.fg-muted{color:var(--muted)!important}
+.field{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--muted)}
+.progress{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.progress div{height:5px;border-radius:3px;background:var(--line2)}
+.progress div.on{background:var(--grad)}
+.q-card h2{font-size:18px}
+.ob-note{background:var(--info-bg);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.plogo{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:#fff;flex:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.drop{position:relative;border-radius:24px;padding:56px 24px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;background:var(--surface);border:1.5px dashed var(--line2);overflow:hidden}
+.drop:before{content:'';position:absolute;inset:-40% -10% auto;height:120%;background:radial-gradient(closest-side,rgba(124,58,237,.18),transparent);pointer-events:none}
+.drop>*{position:relative}
+.drop-ico{width:64px;height:64px;border-radius:20px;background:var(--grad);display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 12px 30px rgba(124,58,237,.4)}
+.drop-ico .ico{width:28px;height:28px}
+.sumchips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.sumchip{font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--surface2);border:1px solid var(--line);color:var(--muted)}
+.steps{display:flex;flex-direction:column;gap:2px}
+.step{display:flex;gap:12px;align-items:center;padding:8px 0;color:var(--faint)}
+.step .mk{width:24px;height:24px;border-radius:50%;flex:none;border:2px solid var(--line2);display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff}
+.step.done{color:var(--text)}.step.done .mk{background:#16A34A;border-color:#16A34A}
+.step.active{color:var(--text);font-weight:600}.step.active .mk{border-color:#A78BFA;box-shadow:0 0 0 4px rgba(139,92,246,.2)}
+.step .st{margin-left:auto;font-size:13px;color:var(--muted);font-weight:500}
+.bar{height:6px;border-radius:3px;background:var(--line2);overflow:hidden}.bar div{height:100%;background:var(--grad)}
+.ready{border-radius:20px;padding:18px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:var(--ok-bg);border:1px solid rgba(74,222,128,.25)}
+.stats{display:flex;flex-wrap:wrap;gap:8px}
+.stat{font-size:13px;font-weight:600;padding:6px 12px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--muted)}
+.stat b{color:var(--text);margin-right:4px}
+.draft{display:flex;flex-wrap:wrap;gap:20px}
+.thumb{flex:none;position:relative;border-radius:14px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.thumb:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,transparent 50%,rgba(0,0,0,.45))}
+.thumb .dur{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.7);color:#fff;font-size:11px;font-weight:600;padding:2px 7px;border-radius:6px;z-index:1}
+.vid{flex:none;display:flex;flex-direction:column;gap:6px;max-width:100%}
+.vid video{width:100%;border-radius:14px;background:#000;display:block}
+.kind{font-size:12px;font-weight:700;padding:3px 9px;border-radius:7px;background:var(--surface2);color:var(--muted)}
+.kind.long{background:rgba(59,130,246,.15);color:#93C5FD}.kind.teaser{background:rgba(168,85,247,.16);color:#D8B4FE}
+.light .kind.long{background:#E0E7FF;color:#1E3A8A}.light .kind.teaser{background:#F3E8FF;color:#5B21B6}
+.pchip{font-size:12px;border:1px solid var(--line2);border-radius:999px;padding:4px 10px;color:var(--muted);display:inline-flex;gap:6px;align-items:center}
+.pchip i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.pchip.good{color:var(--ok);border-color:rgba(74,222,128,.35)}.pchip.bad{color:var(--err)}
+.tags{color:var(--accent-ink);font-size:14px}
+.tabs{display:flex;gap:4px;overflow-x:auto;padding:5px;background:var(--surface);border:1px solid var(--line);border-radius:16px;position:sticky;top:12px;z-index:5;box-shadow:var(--shadow);scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{border:0;background:transparent;color:var(--muted)!important;padding:8px 14px;border-radius:11px;font-weight:600;white-space:nowrap;min-height:40px;flex:none}
+.tab[aria-pressed=true]{background:var(--chip-on);color:var(--chip-on-ink)!important}
+.set-head{display:flex;flex-direction:column;gap:4px;margin-bottom:6px}
+.rows>.srow:first-child{border-top:0;padding-top:8px}
+.srow{display:flex;flex-direction:column;gap:12px;padding:16px 0;border-top:1px solid var(--line)}
+.srow.inline{flex-direction:row;align-items:center;justify-content:space-between;gap:16px}
+.srow.inline .sctl{flex:none}
+.srow.inline input[type=time]{width:140px}
+.slabel{font-weight:600;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sdesc{font-size:13.5px;color:var(--muted);margin-top:3px}
+.mode{text-align:left;padding:14px;border-radius:14px;border:1.5px solid var(--line2);background:transparent;color:var(--text)!important;display:flex;flex-direction:column;gap:4px}
+.mode[aria-pressed=true]{border-color:#8B5CF6;background:var(--info-bg)}
+.pair{font-family:'Space Grotesk',Inter,sans-serif;font-size:36px;font-weight:700;letter-spacing:.14em;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tabbar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--bar);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+.tabbar button{flex:1;border:0;background:transparent;color:var(--faint)!important;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;padding:6px 0;min-height:52px;position:relative;min-width:0}
+.tabbar button[aria-current=page]{color:var(--text)!important}
+.tabbar button[aria-current=page] .ico{background:#A78BFA}
+.light .tabbar button[aria-current=page] .ico{background:#7C3AED}
+.tabbar .nb{position:absolute;top:2px;left:calc(50% + 6px);background:var(--grad);color:#fff;border-radius:999px;font-size:10px;padding:0 6px;line-height:16px}
+@media (max-width:760px){
+.side{display:none}.mtop{display:flex}.tabbar{display:flex}
+.app{flex-direction:column}
+.main{padding:12px 16px 110px}
+.app h1{font-size:28px}
+.card{padding:18px;border-radius:18px}
+.drop{padding:40px 18px}
+.srow.inline.wraps{flex-direction:column;align-items:stretch}
+.tabs{top:6px}
 }
 </style>
 </helmet>
-<div style="min-height: 100vh; background: #F6F6F3; color: #18181B; font-family: Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.5">
-<div style="background: #18181B; color: #fff; padding: 10px 24px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
-<sc-if value="{{live}}" hint-placeholder-val="{{false}}"><strong>Running on {{where}}</strong>
-<span style="color: #D4D4D8">Uploads are cut for real. Approved drafts post to the accounts you connect, and nowhere else.</span></sc-if>
-<sc-if value="{{!live}}" hint-placeholder-val="{{true}}"><strong>Clickable preview</strong>
-<span style="color: #D4D4D8">Fake data. Nothing connects to a real account or posts anywhere.</span></sc-if>
-<span class="guess">Guess</span>
-<span style="color: #D4D4D8">marks anything not decided yet.</span>
-</div>
-<div style="display: flex; flex-wrap: wrap; max-width: 1280px; margin: 0 auto">
-<nav aria-label="App sections" style="flex: 1 1 220px; max-width: 100%; padding: 28px 20px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px">
-<div style="font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 600; font-size: 20px; margin: 0 0 16px 12px">Creator App</div>
+<div class="app {{themeCls}}">
+<aside class="side" aria-label="App sections">
+<div class="brand"><span class="logo"><i></i></span>Creator App</div>
 <sc-for list="{{nav}}" as="n" hint-placeholder-count="5">
-<sc-if value="{{n.section}}" hint-placeholder-val="{{false}}"><p class="lbl" style="margin: 16px 0 4px 12px">{{n.section}}</p></sc-if>
-<button onClick="{{n.go}}" aria-current="{{n.current}}" style="display: flex; justify-content: space-between; align-items: center; text-align: left; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 10px; font-weight: 500; background: {{n.bg}}; color: {{n.fg}}">{{n.label}}<span style="font-size: 12px; color: {{n.badgeFg}}">{{n.badge}}</span></button>
+<sc-if value="{{n.section}}" hint-placeholder-val="{{false}}"><p class="nav-sec">{{n.section}}</p></sc-if>
+<button class="nav-btn" onClick="{{n.go}}" aria-current="{{n.current}}"><span class="ico i-{{n.key}}"></span>{{n.label}}<span class="nav-badge {{n.badgeCls}}">{{n.badge}}</span></button>
 </sc-for>
-</nav>
-<main style="flex: 999 1 560px; min-width: 0; padding: 32px 24px 72px; box-sizing: border-box">
+<div class="side-foot">
+<span class="live-dot {{liveCls}}">{{statusTitle}}</span>
+<span>{{statusText}}</span>
+</div>
+</aside>
+<div class="mtop">
+<div class="brand"><span class="logo"><i></i></span>Creator App</div>
+<span class="live-dot {{liveCls}}" style="font-size: 12px">{{statusShort}}</span>
+</div>
+<main class="main">
 
 <sc-if value="{{isOnboard}}" hint-placeholder-val="{{true}}">
-<div style="max-width: 780px; display: flex; flex-direction: column; gap: 18px">
-<p class="lbl">Setup · Questions {{obNum}} of 4</p>
-<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
-<sc-for list="{{obDots}}" as="d" hint-placeholder-count="4"><div style="height: 6px; border-radius: 3px; background: {{d.bg}}"></div></sc-for>
-</div>
-<div>
-<h1 style="margin: 0 0 4px; font-size: 32px; line-height: 1.15">{{obTitle}}</h1>
-<p style="margin: 0; color: #52525B">{{obSub}}</p>
+<div class="wrap narrow">
+<div class="stack" style="gap: 14px">
+<p class="eyebrow">Setup · Step {{obNum}} of 4</p>
+<div class="progress"><sc-for list="{{obDots}}" as="d" hint-placeholder-count="4"><div class="{{d.cls}}"></div></sc-for></div>
+<div><h1>{{obTitle}}</h1><p class="sub">{{obSub}}</p></div>
 </div>
 <sc-for list="{{obQuestions}}" as="q" hint-placeholder-count="3">
-<section class="card" style="display: flex; flex-direction: column; gap: 12px">
+<section class="card q-card stack">
 <div>
-<h2 style="margin: 0; font-size: 18px">{{q.n}}. {{q.label}}</h2>
-<sc-if value="{{q.hint}}" hint-placeholder-val="{{false}}"><p style="margin: 2px 0 0; font-size: 13px; color: #52525B">{{q.hint}}</p></sc-if>
+<h2>{{q.n}}. {{q.label}}</h2>
+<sc-if value="{{q.hint}}" hint-placeholder-val="{{false}}"><p class="small" style="margin-top: 2px">{{q.hint}}</p></sc-if>
 </div>
 <sc-if value="{{q.isChoice}}" hint-placeholder-val="{{true}}">
-<div style="display: flex; flex-wrap: wrap; gap: 8px">
-<sc-for list="{{q.options}}" as="o" hint-placeholder-count="4"><button class="pill" aria-pressed="{{o.on}}" onClick="{{o.pick}}" style="background: {{o.bg}}; color: {{o.fg}}; border-color: {{o.bd}}">{{o.label}}</button></sc-for>
-</div>
+<div class="chips"><sc-for list="{{q.options}}" as="o" hint-placeholder-count="4"><button class="chip" aria-pressed="{{o.on}}" onClick="{{o.pick}}">{{o.label}}</button></sc-for></div>
 </sc-if>
 <sc-if value="{{q.isNote}}" hint-placeholder-val="{{false}}">
-<div style="background: #EEF2FF; border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px">
-<strong>Yes, every post, for now.</strong>
-<span style="color: #3F3F46; font-size: 14px">Every new creator starts in review mode, so a bad cut never goes out under your name. Review long-form only and Auto-post unlock in Settings after about two weeks.</span>
-</div>
+<div class="ob-note"><strong>Yes, every post, for now.</strong><span class="small" style="color: var(--text)">Every new creator starts in review mode, so a bad cut never goes out under your name. Review long-form only and Auto-post unlock in Settings after about two weeks.</span></div>
 </sc-if>
 <sc-if value="{{q.isText}}" hint-placeholder-val="{{false}}">
-<div style="display: flex; flex-direction: column; gap: 10px">
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">Your channel in one line<input value="{{q.lineVal}}" onChange="{{q.onLine}}" placeholder="Daily productivity tips from a full-time creator"></label>
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">Up to 3 hashtags you always use<input value="{{q.tagVal}}" onChange="{{q.onTags}}" placeholder="#productivity #creatorlife"></label>
+<div class="stack">
+<label class="field">Your channel in one line<input value="{{q.lineVal}}" onChange="{{q.onLine}}" placeholder="Daily productivity tips from a full-time creator"></label>
+<label class="field">Hashtags you always use<input value="{{q.tagVal}}" onChange="{{q.onTags}}" placeholder="#productivity #creatorlife"></label>
 </div>
 </sc-if>
-<sc-if value="{{q.guess}}" hint-placeholder-val="{{false}}"><p style="margin: 0; font-size: 13px; color: #52525B"><span class="guess">Guess</span> {{q.guess}}</p></sc-if>
+<sc-if value="{{q.guess}}" hint-placeholder-val="{{false}}"><p class="small"><span class="guess">Guess</span> {{q.guess}}</p></sc-if>
 </section>
 </sc-for>
-<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<p class="small">Every answer becomes a setting you can change any time under Settings.</p>
+<div class="row-wrap">
 <sc-if value="{{obCanBack}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{obBack}}">Back</button></sc-if>
 <button class="btn primary" onClick="{{obNext}}">{{obNextLabel}}</button>
-<sc-if value="{{obIsLast}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{goConnect}}">Skip this one</button></sc-if>
+<sc-if value="{{obIsLast}}" hint-placeholder-val="{{false}}"><button class="btn ghost" onClick="{{goConnect}}">Skip this one</button></sc-if>
 </div>
 </div>
 </sc-if>
 
 <sc-if value="{{isConnect}}" hint-placeholder-val="{{false}}">
-<div style="max-width: 900px; display: flex; flex-direction: column; gap: 18px">
-<p class="lbl">Setup · Connect accounts</p>
+<div class="wrap">
 <div>
-<h1 style="margin: 0 0 4px; font-size: 32px; line-height: 1.15">Connect where you post</h1>
-<sc-if value="{{!live}}" hint-placeholder-val="{{true}}"><p style="margin: 0; color: #52525B">These are the platforms you picked in question 12. Each button opens that platform's own sign-in. In this preview it only pretends.</p></sc-if>
-<sc-if value="{{live}}" hint-placeholder-val="{{false}}"><p style="margin: 0; color: #52525B">Each button opens that platform's own sign-in. First add the platform's developer keys in Settings (SOCIAL_SETUP.md in the app folder walks you through it). Sign-in details stay on this computer, in social.json.</p></sc-if>
+<p class="eyebrow">Accounts</p>
+<h1 style="margin-top: 6px">Connect where you post</h1>
+<sc-if value="{{!live}}" hint-placeholder-val="{{true}}"><p class="sub">Each button opens that platform's own sign-in. In this preview it only pretends.</p></sc-if>
+<sc-if value="{{live}}" hint-placeholder-val="{{false}}"><p class="sub">Each button opens that platform's own sign-in. First add the platform's developer keys in Settings → App (SOCIAL_SETUP.md in the app folder walks you through it). Sign-in details stay on this computer, in social.json.</p></sc-if>
 </div>
-<sc-if value="{{socialNotice}}" hint-placeholder-val="{{false}}"><p role="status" style="margin: 0; font-size: 14px; padding: 10px 12px; border-radius: 10px; background: {{socialNoticeBg}}; color: {{socialNoticeFg}}">{{socialNotice}}</p></sc-if>
-<sc-if value="{{notOnPc}}" hint-placeholder-val="{{false}}"><p style="margin: 0; font-size: 14px; background: #FDF3E1; color: #6B4100; padding: 10px 12px; border-radius: 10px">Connect accounts on your PC: open the app there (http://localhost:8765). The platforms only send you back to that address. Once connected, posting works from here too.</p></sc-if>
-<sc-if value="{{!live}}" hint-placeholder-val="{{true}}"><p style="margin: 0; font-size: 14px; color: #3F3F46"><span class="guess">Guess</span> Launch set follows the platform research: YouTube, Instagram and Facebook Pages first, with TikTok joining once its audit passes. X and LinkedIn come later. Not decided yet.</p></sc-if>
-<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px">
+<sc-if value="{{socialNotice}}" hint-placeholder-val="{{false}}"><p role="status" class="note {{socialNoticeCls}}">{{socialNotice}}</p></sc-if>
+<sc-if value="{{notOnPc}}" hint-placeholder-val="{{false}}"><p class="note warn">Connect accounts on your PC: open the app there (http://localhost:8765). The platforms only send you back to that address. Once connected, posting works from here too.</p></sc-if>
+<div class="pgrid">
 <sc-for list="{{platforms}}" as="p" hint-placeholder-count="4">
-<div class="card" style="display: flex; flex-direction: column; gap: 10px">
+<div class="card stack">
 <div style="display: flex; gap: 12px; align-items: center">
-<span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px; color: #fff; background: {{p.color}}">{{p.abbr}}</span>
-<div style="display: flex; flex-direction: column"><strong>{{p.name}}</strong><span style="font-size: 13px; color: {{p.statusFg}}">{{p.status}}</span></div>
+<span aria-hidden="true" class="plogo" style="background: {{p.color}}">{{p.abbr}}</span>
+<div style="display: flex; flex-direction: column; min-width: 0"><strong>{{p.name}}</strong><span class="small {{p.statusCls}}" style="overflow-wrap: anywhere">{{p.status}}</span></div>
 </div>
-<p style="margin: 0; font-size: 13px; color: #52525B">{{p.note}}</p>
-<sc-if value="{{p.warn}}" hint-placeholder-val="{{false}}"><p style="margin: 0; font-size: 13px; background: #FDF3E1; color: #6B4100; padding: 8px 10px; border-radius: 8px">{{p.warn}}</p></sc-if>
-<sc-if value="{{p.needsKeys}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{goSettings}}">Add developer keys in Settings</button></sc-if>
+<p class="small">{{p.note}}</p>
+<sc-if value="{{p.warn}}" hint-placeholder-val="{{false}}"><p class="note warn" style="font-size: 13px">{{p.warn}}</p></sc-if>
+<div style="margin-top: auto" class="stack">
+<sc-if value="{{p.needsKeys}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{goKeys}}">Add developer keys</button></sc-if>
 <sc-if value="{{p.isIdle}}" hint-placeholder-val="{{true}}"><button class="btn primary" onClick="{{p.connect}}">Connect {{p.name}}</button></sc-if>
-<sc-if value="{{p.hasChoices}}" hint-placeholder-val="{{false}}"><label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">Post to<select value="{{p.choiceVal}}" onChange="{{p.onChoice}}"><sc-for list="{{p.choices}}" as="o" hint-placeholder-count="2"><option value="{{o.i}}">{{o.name}}</option></sc-for></select></label></sc-if>
+<sc-if value="{{p.hasChoices}}" hint-placeholder-val="{{false}}"><label class="field">Post to<select value="{{p.choiceVal}}" onChange="{{p.onChoice}}"><sc-for list="{{p.choices}}" as="o" hint-placeholder-count="2"><option value="{{o.i}}">{{o.name}}</option></sc-for></select></label></sc-if>
 <sc-if value="{{p.isBusy}}" hint-placeholder-val="{{false}}"><button class="btn" disabled="{{true}}">Opening sign-in…</button></sc-if>
 <sc-if value="{{p.isDone}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{p.disconnect}}">Disconnect</button></sc-if>
 <sc-if value="{{p.isLater}}" hint-placeholder-val="{{false}}"><button class="btn" disabled="{{true}}">Coming after launch</button></sc-if>
 </div>
+</div>
 </sc-for>
 </div>
-<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+<div class="row-wrap">
 <button class="btn" onClick="{{goOnboardLast}}">Back to questions</button>
-<button class="btn primary" onClick="{{goUpload}}">Continue to first upload</button>
-<span style="font-size: 14px; color: #52525B">{{connectedSummary}}</span>
+<button class="btn primary" onClick="{{goUpload}}">Continue to upload</button>
+<span class="small">{{connectedSummary}}</span>
 </div>
 </div>
 </sc-if>
 
 <sc-if value="{{isUpload}}" hint-placeholder-val="{{false}}">
-<div style="max-width: 780px; display: flex; flex-direction: column; gap: 18px">
-<p class="lbl">Daily · Upload</p>
+<div class="wrap narrow">
 <div>
-<h1 style="margin: 0 0 4px; font-size: 32px; line-height: 1.15">Today's footage</h1>
-<p style="margin: 0; color: #52525B">Drop in what you filmed today. The app transcribes it, finds the strongest moments and cuts shorts plus one long-form edit.</p>
+<p class="eyebrow">Daily · Upload</p>
+<h1 style="margin-top: 6px">Today's footage</h1>
+<p class="sub">Drop in what you filmed. The app finds the strongest moments and cuts shorts plus a long-form edit, using your Settings.</p>
 </div>
 <sc-if value="{{upIdleDemo}}" hint-placeholder-val="{{true}}">
-<div style="border: 2px dashed #A1A1AA; border-radius: 16px; background: #fff; padding: 48px 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center">
-<svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#2448C9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"></path><path d="M7 9l5-5 5 5"></path><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"></path></svg>
-<strong style="font-size: 18px">Drop raw clips here</strong>
-<span style="font-size: 14px; color: #52525B">MP4 or MOV, from phone or desktop. Upload resumes if the connection drops.</span>
-<span style="font-size: 13px; color: #52525B"><span class="guess">Guess</span> Up to 2 hours of footage a day.</span>
+<div class="drop">
+<span class="drop-ico"><span class="ico i-upload"></span></span>
+<strong style="font-size: 19px">Drop raw clips here</strong>
+<span class="small">MP4 or MOV, from phone or desktop.</span>
+<div class="sumchips"><sc-for list="{{summaryChips}}" as="c" hint-placeholder-count="4"><span class="sumchip">{{c}}</span></sc-for></div>
 <button class="btn primary" onClick="{{startUpload}}">Upload sample footage</button>
 </div>
-<p style="margin: 0; font-size: 14px; color: #3F3F46; background: #EEF2FF; border-radius: 10px; padding: 12px 14px">This online preview only plays pretend. To cut your own videos, run the app on your computer: <a href="https://github.com/Tomsch182/creator-app#run-it-on-your-computer">how to start it</a>.</p>
+<p class="note">This online preview only plays pretend. To cut your own videos, run the app on your computer: <a href="https://github.com/Tomsch182/creator-app#run-it-on-your-computer">how to start it</a>.</p>
 </sc-if>
 <sc-if value="{{upIdleLive}}" hint-placeholder-val="{{false}}">
-<div onDragover="{{onDragOver}}" onDrop="{{onDrop}}" style="border: 2px dashed #A1A1AA; border-radius: 16px; background: #fff; padding: 48px 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center">
-<svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#2448C9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"></path><path d="M7 9l5-5 5 5"></path><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"></path></svg>
-<strong style="font-size: 18px">Drop a video here</strong>
-<span style="font-size: 14px; color: #52525B">MP4 or MOV with you talking. {{stayNote}}</span>
-<label class="btn primary" style="display: inline-flex; align-items: center; cursor: pointer">Choose a video<input type="file" accept="video/*,.mov,.mp4,.m4v,.mkv" onChange="{{onFile}}" style="display: none"></label>
-<span style="font-size: 13px; color: #52525B">{{settingsSummary}} <a href="#" onClick="{{goQuestions}}">Change in Questions</a></span>
-<span style="font-size: 13px; color: #52525B">{{pickerSummary}}</span>
+<div class="drop" onDragover="{{onDragOver}}" onDrop="{{onDrop}}">
+<span class="drop-ico"><span class="ico i-upload"></span></span>
+<strong style="font-size: 19px">Drop one or more videos here</strong>
+<span class="small">MP4 or MOV, with or without talking. Pick several to cut them together. {{stayNote}}</span>
+<label class="btn primary" style="cursor: pointer">Choose videos<input type="file" multiple accept="video/*,.mov,.mp4,.m4v,.mkv" onChange="{{onFile}}" style="display: none"></label>
+<div class="sumchips"><sc-for list="{{summaryChips}}" as="c" hint-placeholder-count="4"><span class="sumchip">{{c}}</span></sc-for></div>
+<span class="small">{{pickerSummary}} <a href="#" onClick="{{goCutSettings}}">Change settings</a></span>
 </div>
 </sc-if>
 <sc-if value="{{upStarted}}" hint-placeholder-val="{{false}}">
-<div class="card" style="display: flex; flex-direction: column; gap: 14px">
-<div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px"><strong>{{upName}}</strong><span style="font-size: 14px; color: #52525B">{{upMeta}}</span></div>
+<div class="card stack">
+<div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px"><strong style="overflow-wrap: anywhere">{{upName}}</strong><span class="small">{{upMeta}}</span></div>
+<sc-if value="{{showBar}}" hint-placeholder-val="{{false}}"><div class="bar"><div style="width: {{barPct}}%"></div></div></sc-if>
+<div class="steps">
 <sc-for list="{{upSteps}}" as="st" hint-placeholder-count="5">
-<div style="display: flex; gap: 12px; align-items: center">
-<span aria-hidden="true" style="width: 22px; height: 22px; border-radius: 50%; flex: none; box-sizing: border-box; border: 2px solid {{st.ring}}; background: {{st.fill}}; color: #fff; font-size: 12px; display: flex; align-items: center; justify-content: center">{{st.mark}}</span>
-<span style="flex: 1; color: {{st.fg}}">{{st.label}}</span>
-<span style="font-size: 13px; color: #52525B">{{st.state}}</span>
-</div>
+<div class="step {{st.cls}}"><span class="mk" aria-hidden="true">{{st.mark}}</span><span>{{st.label}}</span><span class="st">{{st.state}}</span></div>
 </sc-for>
-<sc-if value="{{upHint}}" hint-placeholder-val="{{false}}"><p style="margin: 0; font-size: 13px; color: #52525B">{{upHint}}</p></sc-if>
+</div>
+<sc-if value="{{upHint}}" hint-placeholder-val="{{false}}"><p class="small">{{upHint}}</p></sc-if>
 </div>
 </sc-if>
 <sc-if value="{{upError}}" hint-placeholder-val="{{false}}">
-<div role="alert" style="background: #FDECEC; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+<div role="alert" class="note err stack" style="padding: 18px 20px">
 <strong>That didn't work</strong>
-<span style="font-size: 14px; color: #6B1F1F; overflow-wrap: anywhere">{{upError}}</span>
-<div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-if value="{{canRetry}}" hint-placeholder-val="{{false}}"><button class="btn primary" onClick="{{retry}}">Try again</button></sc-if><button class="btn" onClick="{{uploadAnother}}">Upload a different video</button></div>
+<span style="overflow-wrap: anywhere">{{upError}}</span>
+<div class="row-wrap"><sc-if value="{{canRetry}}" hint-placeholder-val="{{false}}"><button class="btn primary" onClick="{{retry}}">Try again</button></sc-if><button class="btn" onClick="{{uploadAnother}}">Upload something else</button></div>
 </div>
 </sc-if>
 <sc-if value="{{upDone}}" hint-placeholder-val="{{false}}">
-<div style="background: #E8F5EC; border-radius: 14px; padding: 18px 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between">
-<div style="display: flex; flex-direction: column"><strong>{{readySummary}}</strong><span style="font-size: 14px; color: #2F5D3A">{{readyNote}}</span></div>
-<div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-if value="{{live}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{uploadAnother}}">Upload another</button></sc-if><button class="btn primary" onClick="{{goReview}}">Review drafts</button></div>
+<div class="ready">
+<div style="display: flex; flex-direction: column"><strong>{{readySummary}}</strong><span class="small fg-ok">{{readyNote}}</span></div>
+<div class="row-wrap"><sc-if value="{{live}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{uploadAnother}}">Upload more</button></sc-if><button class="btn primary" onClick="{{goReview}}">Review drafts</button></div>
 </div>
 </sc-if>
 </div>
 </sc-if>
 
 <sc-if value="{{isReview}}" hint-placeholder-val="{{false}}">
-<div style="max-width: 900px; display: flex; flex-direction: column; gap: 18px">
-<p class="lbl">Daily · Review queue</p>
+<div class="wrap">
 <div>
-<h1 style="margin: 0 0 4px; font-size: 32px; line-height: 1.15">Approve today's posts</h1>
-<p style="margin: 0; color: #52525B">{{reviewSub}}</p>
+<p class="eyebrow">Daily · Review</p>
+<h1 style="margin-top: 6px">Approve today's posts</h1>
+<p class="sub">{{reviewSub}}</p>
 </div>
-<div style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 14px">
-<span style="background: #fff; border: 1px solid #E4E4E7; border-radius: 999px; padding: 6px 12px">{{pendingCount}} waiting</span>
-<span style="background: #E8F5EC; border-radius: 999px; padding: 6px 12px; color: #1F4D2B">{{approvedCount}} approved</span>
-<span style="background: #F4F4F5; border-radius: 999px; padding: 6px 12px; color: #52525B">{{discardedCount}} discarded</span>
+<div class="stats">
+<span class="stat"><b>{{pendingCount}}</b>waiting</span>
+<span class="stat"><b>{{approvedCount}}</b>approved</span>
+<span class="stat"><b>{{discardedCount}}</b>discarded</span>
 </div>
 <sc-if value="{{noDrafts}}" hint-placeholder-val="{{false}}">
-<div class="card" style="text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 40px 20px"><strong>No drafts yet</strong><span style="color: #52525B">Upload today's footage to fill the queue.</span><button class="btn primary" onClick="{{goUpload}}">Go to upload</button></div>
+<div class="card" style="text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 44px 20px"><span class="drop-ico" style="width: 52px; height: 52px; border-radius: 16px"><span class="ico i-review"></span></span><strong>No drafts yet</strong><span class="small">Upload today's footage to fill the queue.</span><button class="btn primary" onClick="{{goUpload}}">Go to upload</button></div>
 </sc-if>
 <sc-for list="{{drafts}}" as="d" hint-placeholder-count="3">
-<article class="card" style="display: flex; flex-wrap: wrap; gap: 18px; opacity: {{d.opacity}}">
+<article class="card draft" style="opacity: {{d.opacity}}">
 <sc-if value="{{d.noVideo}}" hint-placeholder-val="{{true}}">
-<div aria-hidden="true" style="flex: none; position: relative; border-radius: 10px; display: flex; align-items: center; justify-content: center; width: {{d.tw}}; height: {{d.th}}; background: {{d.tbg}}">
-<svg width="30" height="30" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"></path></svg>
-<span style="position: absolute; right: 6px; bottom: 6px; background: #18181B; color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 4px">{{d.dur}}</span>
+<div aria-hidden="true" class="thumb" style="width: {{d.tw}}; height: {{d.th}}; background: {{d.tbg}}">
+<svg width="30" height="30" viewBox="0 0 24 24" fill="#fff" style="position: relative; z-index: 1"><path d="M8 5v14l11-7z"></path></svg>
+<span class="dur">{{d.dur}}</span>
 </div>
 </sc-if>
 <sc-if value="{{d.hasVideo}}" hint-placeholder-val="{{false}}">
-<div style="flex: none; display: flex; flex-direction: column; gap: 6px; width: {{d.tw}}; max-width: 100%">
-<video data-src="{{d.videoUrl}}" controls preload="metadata" playsinline style="width: 100%; border-radius: 10px; background: #000; display: block"></video>
-<a href="{{d.downloadUrl}}" style="font-size: 13px; font-weight: 500">Download {{d.dur}} video</a>
+<div class="vid" style="width: {{d.tw}}">
+<video data-src="{{d.videoUrl}}" controls preload="metadata" playsinline></video>
+<a href="{{d.downloadUrl}}" class="small" style="font-weight: 600; color: var(--link)">Download {{d.dur}} video</a>
 </div>
 </sc-if>
 <div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 10px">
-<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px">
-<span style="font-weight: 600; background: {{d.kindBg}}; color: {{d.kindFg}}; padding: 2px 8px; border-radius: 6px">{{d.kind}}</span>
-<span style="color: {{d.statusFg}}; font-weight: 500">{{d.statusLabel}}</span>
-<sc-if value="{{d.from}}" hint-placeholder-val="{{false}}"><span style="color: #71717A">{{d.from}}</span></sc-if>
+<div class="row-wrap" style="gap: 8px; font-size: 13px">
+<span class="kind {{d.kindCls}}">{{d.kind}}</span>
+<span class="{{d.statusCls}}" style="font-weight: 600">{{d.statusLabel}}</span>
+<sc-if value="{{d.from}}" hint-placeholder-val="{{false}}"><span class="fg-muted">{{d.from}}</span></sc-if>
 </div>
-<sc-if value="{{d.why}}" hint-placeholder-val="{{false}}"><p style="margin: 0; font-size: 13px; color: #52525B">Why this moment: {{d.why}}</p></sc-if>
+<sc-if value="{{d.why}}" hint-placeholder-val="{{false}}"><p class="small">Why this moment: {{d.why}}</p></sc-if>
 <sc-if value="{{d.isEditing}}" hint-placeholder-val="{{false}}">
-<div style="display: flex; flex-direction: column; gap: 8px">
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">Title<input value="{{d.title}}" onChange="{{d.onTitle}}"></label>
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">Caption <span style="font-weight: 400; color: #71717A">Instagram, Facebook and TikTok</span><textarea rows="3" onChange="{{d.onCaption}}" value="{{d.caption}}"></textarea></label>
+<div class="stack">
+<label class="field">Title<input value="{{d.title}}" onChange="{{d.onTitle}}"></label>
+<label class="field">Caption <span style="font-weight: 400">Instagram, Facebook and TikTok</span><textarea rows="3" onChange="{{d.onCaption}}" value="{{d.caption}}"></textarea></label>
 <sc-if value="{{d.live}}" hint-placeholder-val="{{false}}">
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">Description <span style="font-weight: 400; color: #71717A">YouTube{{d.descWhere}}</span><textarea rows="4" onChange="{{d.onDesc}}" value="{{d.description}}"></textarea></label>
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">Hashtags <span style="font-weight: 400; color: #71717A">separate with spaces; Instagram takes the first 5</span><input value="{{d.tags}}" onChange="{{d.onTags}}" placeholder="#topic #niche"></label>
-<details style="font-size: 13px"><summary style="cursor: pointer; font-weight: 500">What each platform gets</summary>
-<sc-for list="{{d.previews}}" as="pv" hint-placeholder-count="0"><div style="margin-top: 8px; padding: 8px 10px; background: #F4F4F5; border-radius: 8px"><strong>{{pv.name}}</strong> <span style="color: {{pv.countFg}}">{{pv.count}}</span><sc-if value="{{pv.title}}" hint-placeholder-val="{{false}}"><div style="font-weight: 600; margin-top: 4px">{{pv.title}}</div></sc-if><div style="white-space: pre-wrap; margin-top: 4px; color: #3F3F46">{{pv.text}}</div></div></sc-for>
+<label class="field">Description <span style="font-weight: 400">YouTube{{d.descWhere}}</span><textarea rows="4" onChange="{{d.onDesc}}" value="{{d.description}}"></textarea></label>
+<label class="field">Hashtags <span style="font-weight: 400">separate with spaces; Instagram takes the first 5</span><input value="{{d.tags}}" onChange="{{d.onTags}}" placeholder="#topic #niche"></label>
+<details class="small"><summary style="cursor: pointer; font-weight: 600; color: var(--text)">What each platform gets</summary>
+<sc-for list="{{d.previews}}" as="pv" hint-placeholder-count="0"><div style="margin-top: 8px; padding: 10px 12px; background: var(--surface2); border-radius: 10px"><strong style="color: var(--text)">{{pv.name}}</strong> <span class="{{pv.countCls}}">{{pv.count}}</span><sc-if value="{{pv.title}}" hint-placeholder-val="{{false}}"><div style="font-weight: 600; margin-top: 4px; color: var(--text)">{{pv.title}}</div></sc-if><div style="white-space: pre-wrap; margin-top: 4px">{{pv.text}}</div></div></sc-for>
 </details>
 </sc-if>
 <div><button class="btn" onClick="{{d.toggleEdit}}">Done editing</button></div>
 </div>
 </sc-if>
 <sc-if value="{{d.notEditing}}" hint-placeholder-val="{{true}}">
-<div>
-<h3 style="margin: 0 0 4px; font-size: 18px">{{d.title}}</h3>
-<p style="margin: 0 0 4px; color: #3F3F46">{{d.caption}}</p>
-<p style="margin: 0; font-size: 14px; color: #2448C9">{{d.tags}}</p>
-<sc-if value="{{d.copyNote}}" hint-placeholder-val="{{false}}"><p style="margin: 6px 0 0; font-size: 12px; color: #71717A">{{d.copyNote}}<sc-if value="{{d.canRewrite}}" hint-placeholder-val="{{false}}"> <button class="btn" style="font-size: 12px; padding: 2px 8px" onClick="{{d.rewrite}}" disabled="{{d.rewriting}}">{{d.rewriteLabel}}</button></sc-if></p></sc-if>
+<div class="stack" style="gap: 4px">
+<h3>{{d.title}}</h3>
+<p style="color: var(--muted)">{{d.caption}}</p>
+<sc-if value="{{d.tags}}" hint-placeholder-val="{{false}}"><p class="tags">{{d.tags}}</p></sc-if>
+<sc-if value="{{d.copyNote}}" hint-placeholder-val="{{false}}"><p class="small" style="margin-top: 4px">{{d.copyNote}}<sc-if value="{{d.canRewrite}}" hint-placeholder-val="{{false}}"> <button class="btn sm" onClick="{{d.rewrite}}" disabled="{{d.rewriting}}">{{d.rewriteLabel}}</button></sc-if></p></sc-if>
 </div>
 </sc-if>
-<div style="display: flex; flex-wrap: wrap; gap: 6px">
-<sc-for list="{{d.chips}}" as="c" hint-placeholder-count="3"><span style="font-size: 12px; border: 1px solid #E4E4E7; border-radius: 999px; padding: 4px 10px; color: {{c.fg}}"><strong style="color: {{c.dot}}">{{c.abbr}}</strong> {{c.label}}<sc-if value="{{c.url}}" hint-placeholder-val="{{false}}"> · <a href="{{c.url}}" target="_blank" rel="noopener">View</a></sc-if></span></sc-for>
+<div class="chips" style="gap: 6px">
+<sc-for list="{{d.chips}}" as="c" hint-placeholder-count="3"><span class="pchip {{c.cls}}" style="--c: {{c.dot}}"><i></i>{{c.label}}<sc-if value="{{c.url}}" hint-placeholder-val="{{false}}"> · <a href="{{c.url}}" target="_blank" rel="noopener">View</a></sc-if></span></sc-for>
 </div>
-<sc-for list="{{d.postNotes}}" as="n" hint-placeholder-count="0"><div style="margin: 0; font-size: 13px; padding: 8px 10px; border-radius: 8px; background: {{n.bg}}; color: {{n.fg}}"><strong>{{n.name}}:</strong> {{n.text}}<sc-if value="{{n.copy}}" hint-placeholder-val="{{false}}"><textarea readonly rows="3" value="{{n.copy}}" style="width: 100%; margin-top: 6px; font-size: 13px"></textarea><button class="btn" style="font-size: 12px; padding: 2px 8px" onClick="{{n.doCopy}}">{{n.copyLabel}}</button></sc-if></div></sc-for>
+<sc-for list="{{d.postNotes}}" as="n" hint-placeholder-count="0"><div class="note {{n.cls}}" style="font-size: 13px"><strong>{{n.name}}:</strong> {{n.text}}<sc-if value="{{n.copy}}" hint-placeholder-val="{{false}}"><textarea readonly rows="3" value="{{n.copy}}" style="margin-top: 8px; font-size: 13px"></textarea><button class="btn sm" style="margin-top: 6px" onClick="{{n.doCopy}}">{{n.copyLabel}}</button></sc-if></div></sc-for>
 <sc-if value="{{d.showTikTok}}" hint-placeholder-val="{{false}}">
-<div style="background: #F4F4F5; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600">Who can see this on TikTok?
+<div class="note stack" style="gap: 8px">
+<label class="field" style="color: var(--text)">Who can see this on TikTok?
 <select value="{{d.tkPrivacy}}" onChange="{{d.onPrivacy}}">
 <option value="" disabled="{{true}}">Choose before approving</option>
 <option value="public">Everyone</option>
 <option value="friends">Friends</option>
 <option value="private">Only me</option>
 </select></label>
-<span style="font-size: 13px; color: #52525B">TikTok asks you to confirm each post yourself, so approving here is that one tap. Until TikTok audits the app, posts stay private whatever you pick.</span>
+<span class="small">TikTok asks you to confirm each post yourself, so approving here is that one tap. Until TikTok audits the app, posts stay private whatever you pick.</span>
 </div>
 </sc-if>
 <sc-if value="{{d.isPending}}" hint-placeholder-val="{{true}}">
-<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<div class="row-wrap" style="gap: 8px">
 <button class="btn primary" onClick="{{d.approve}}" disabled="{{d.blocked}}">{{d.approveLabel}}</button>
 <button class="btn" onClick="{{d.toggleEdit}}">Edit text</button>
 <sc-if value="{{d.canTrim}}" hint-placeholder-val="{{true}}"><button class="btn" onClick="{{d.trim}}">{{d.trimLabel}}</button></sc-if>
-<button class="btn" onClick="{{d.discard}}">Discard</button>
+<button class="btn ghost" onClick="{{d.discard}}">Discard</button>
 </div>
 </sc-if>
-<sc-if value="{{d.isDone}}" hint-placeholder-val="{{false}}"><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-if value="{{d.canRepost}}" hint-placeholder-val="{{false}}"><button class="btn primary" onClick="{{d.repost}}">{{d.repostLabel}}</button></sc-if><button class="btn" onClick="{{d.undo}}">{{d.undoLabel}}</button></div></sc-if>
+<sc-if value="{{d.isDone}}" hint-placeholder-val="{{false}}"><div class="row-wrap" style="gap: 8px"><sc-if value="{{d.canRepost}}" hint-placeholder-val="{{false}}"><button class="btn primary" onClick="{{d.repost}}">{{d.repostLabel}}</button></sc-if><button class="btn" onClick="{{d.undo}}">{{d.undoLabel}}</button></div></sc-if>
 </div>
 </article>
 </sc-for>
@@ -286,101 +405,88 @@ main h1{font-size:26px !important}
 </sc-if>
 
 <sc-if value="{{isSettings}}" hint-placeholder-val="{{false}}">
-<div style="max-width: 820px; display: flex; flex-direction: column; gap: 18px">
-<p class="lbl">Settings</p>
-<h1 style="margin: 0; font-size: 32px; line-height: 1.15">Posting settings</h1>
-<sc-if value="{{live}}" hint-placeholder-val="{{false}}">
-<section class="card" style="display: flex; flex-direction: column; gap: 12px">
-<div><h2 style="margin: 0; font-size: 20px">Smart highlight picking</h2>
-<p style="margin: 2px 0 0; font-size: 14px; color: #52525B">With a Claude API key, Claude reads the transcript, picks the moments worth a short, writes titles, and cuts retakes and false starts from the long-form. Without one, a simple picker just takes the busiest stretches of talking. Each video costs a few cents of API use.</p></div>
-<p style="margin: 0; font-size: 14px; font-weight: 600; color: {{keyFg}}">{{keyStatus}}</p>
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">Claude API key (from platform.claude.com, starts with sk-ant-)<input type="password" autocomplete="off" value="{{keyDraft}}" onChange="{{onKey}}" placeholder="sk-ant-..."></label>
-<div style="display: flex; flex-wrap: wrap; gap: 8px"><button class="btn primary" onClick="{{saveKey}}" disabled="{{!keyDraft}}">Save key</button><sc-if value="{{hasKey}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{clearKey}}">Remove key</button></sc-if></div>
-<p style="margin: 0; font-size: 13px; color: #52525B">{{keyNote}}</p>
-</section>
-<section class="card" style="display: flex; flex-direction: column; gap: 14px">
-<div><h2 style="margin: 0; font-size: 20px">Social accounts: developer keys</h2>
-<p style="margin: 2px 0 0; font-size: 14px; color: #52525B">Each platform only lets apps post after you register one with them, once. SOCIAL_SETUP.md in the app folder has the clicks for each. Paste the keys here; they are saved only on this computer (social.json) and sent only to that platform. Then connect your account under Connect accounts.</p></div>
-<sc-for list="{{keySections}}" as="k" hint-placeholder-count="3">
-<div style="border-top: 1px solid #E4E4E7; padding-top: 12px; display: flex; flex-direction: column; gap: 8px">
-<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline"><h3 style="margin: 0; font-size: 16px">{{k.title}}</h3><span style="font-size: 13px; font-weight: 600; color: {{k.fg}}">{{k.state}}</span></div>
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px">
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">{{k.idLabel}}<input autocomplete="off" value="{{k.idVal}}" onChange="{{k.onId}}"></label>
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">{{k.secretLabel}}<input type="password" autocomplete="off" value="{{k.secretVal}}" onChange="{{k.onSecret}}" placeholder="{{k.secretHint}}"></label>
+<div class="wrap narrow">
+<div>
+<p class="eyebrow">Settings</p>
+<h1 style="margin-top: 6px">Make it yours</h1>
+<p class="sub">{{settingsSub}}</p>
 </div>
-<p style="margin: 0; font-size: 13px; color: #52525B">{{k.redirectLabel}} <code style="user-select: all">{{k.redirect}}</code></p>
-<div style="display: flex; flex-wrap: wrap; gap: 8px"><button class="btn primary" onClick="{{k.save}}" disabled="{{!k.dirty}}">Save {{k.short}} keys</button><sc-if value="{{k.saved}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{k.clear}}">Remove keys</button></sc-if></div>
+<div class="tabs" role="tablist" aria-label="Settings sections">
+<sc-for list="{{setTabs}}" as="t" hint-placeholder-count="6"><button class="tab" aria-pressed="{{t.on}}" onClick="{{t.pick}}">{{t.label}}</button></sc-for>
+</div>
+<sc-if value="{{showSoonLegend}}" hint-placeholder-val="{{true}}"><p class="small"><span class="soon">Not wired yet</span> means the choice is saved, but the cutter or poster doesn't use it yet.</p></sc-if>
+
+<sc-for list="{{setGroups}}" as="g" hint-placeholder-count="2">
+<section class="card">
+<div class="set-head"><h2>{{g.title}}</h2><sc-if value="{{g.desc}}" hint-placeholder-val="{{false}}"><p class="small">{{g.desc}}</p></sc-if></div>
+<div class="rows">
+<sc-for list="{{g.rows}}" as="r" hint-placeholder-count="3">
+<div class="srow {{r.cls}}">
+<div style="min-width: 0">
+<div class="slabel">{{r.label}}<sc-if value="{{r.soon}}" hint-placeholder-val="{{false}}"><span class="soon">Not wired yet</span></sc-if><sc-if value="{{r.liveOnly}}" hint-placeholder-val="{{false}}"><span class="soon">Works in the app on your PC</span></sc-if></div>
+<sc-if value="{{r.desc}}" hint-placeholder-val="{{false}}"><p class="sdesc">{{r.desc}}</p></sc-if>
+</div>
+<div class="sctl">
+<sc-if value="{{r.isSeg}}" hint-placeholder-val="{{true}}"><div class="chips"><sc-for list="{{r.opts}}" as="o" hint-placeholder-count="3"><button class="chip" aria-pressed="{{o.on}}" onClick="{{o.pick}}">{{o.label}}</button></sc-for></div></sc-if>
+<sc-if value="{{r.isSwatch}}" hint-placeholder-val="{{false}}"><div class="chips"><sc-for list="{{r.opts}}" as="o" hint-placeholder-count="3"><button class="swatch" aria-pressed="{{o.on}}" aria-label="{{o.label}}" title="{{o.label}}" onClick="{{o.pick}}" style="--c: {{o.v}}"></button></sc-for></div></sc-if>
+<sc-if value="{{r.isSwitch}}" hint-placeholder-val="{{false}}"><button class="switch" aria-pressed="{{r.on}}" aria-label="{{r.label}}" onClick="{{r.toggle}}"><span></span></button></sc-if>
+<sc-if value="{{r.isText}}" hint-placeholder-val="{{false}}"><input value="{{r.val}}" onChange="{{r.onInput}}" placeholder="{{r.ph}}" aria-label="{{r.label}}"></sc-if>
+<sc-if value="{{r.isArea}}" hint-placeholder-val="{{false}}"><textarea rows="2" value="{{r.val}}" onChange="{{r.onInput}}" placeholder="{{r.ph}}" aria-label="{{r.label}}"></textarea></sc-if>
+<sc-if value="{{r.isTime}}" hint-placeholder-val="{{false}}"><input type="time" value="{{r.val}}" onChange="{{r.onInput}}" aria-label="{{r.label}}"></sc-if>
+<sc-if value="{{r.isMusic}}" hint-placeholder-val="{{false}}"><div class="stack" style="gap: 8px"><p class="small {{musicCls}}" style="font-weight: 600">{{musicStatus}}</p><div class="row-wrap" style="gap: 8px"><label class="btn sm" style="cursor: pointer">{{musicPick}}<input type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" onChange="{{onMusic}}" style="display: none"></label><sc-if value="{{musicName}}" hint-placeholder-val="{{false}}"><button class="btn sm ghost" onClick="{{clearMusic}}">Remove track</button></sc-if></div></div></sc-if>
+<sc-if value="{{r.isModes}}" hint-placeholder-val="{{false}}"><div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px"><sc-for list="{{modes}}" as="m" hint-placeholder-count="3"><button class="mode" onClick="{{m.pick}}" disabled="{{m.locked}}" aria-pressed="{{m.on}}"><strong>{{m.title}}</strong><span class="small">{{m.desc}}</span><span style="font-size: 12px; font-weight: 700; color: var(--accent-ink)">{{m.tag}}</span></button></sc-for></div></sc-if>
+<sc-if value="{{r.isButton}}" hint-placeholder-val="{{false}}"><button class="btn sm" onClick="{{r.press}}">{{r.buttonLabel}}</button></sc-if>
+<sc-if value="{{r.isNote}}" hint-placeholder-val="{{false}}"><p class="small">{{r.note}}</p></sc-if>
+</div>
 </div>
 </sc-for>
-<div style="border-top: 1px solid #E4E4E7; padding-top: 12px">
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500; max-width: 320px">Who can see new YouTube uploads<select value="{{ytPrivacy}}" onChange="{{onYtPrivacy}}"><option value="public">Everyone (public)</option><option value="unlisted">Anyone with the link (unlisted)</option><option value="private">Only me (private)</option></select></label>
 </div>
+</section>
+</sc-for>
+
+<sc-if value="{{showAppTab}}" hint-placeholder-val="{{false}}">
+<sc-if value="{{live}}" hint-placeholder-val="{{false}}">
+<section class="card stack">
+<div class="set-head"><h2>Smart highlight picking</h2>
+<p class="small">With a Claude API key, Claude reads the transcript, picks the moments worth a short, writes titles, and cuts retakes and false starts from the long-form. Without one, a simple picker takes the busiest stretches of talking. Each video costs a few cents of API use.</p></div>
+<p class="small {{keyCls}}" style="font-weight: 600">{{keyStatus}}</p>
+<label class="field">Claude API key (from platform.claude.com, starts with sk-ant-)<input type="password" autocomplete="off" value="{{keyDraft}}" onChange="{{onKey}}" placeholder="sk-ant-..."></label>
+<div class="row-wrap" style="gap: 8px"><button class="btn primary" onClick="{{saveKey}}" disabled="{{!keyDraft}}">Save key</button><sc-if value="{{hasKey}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{clearKey}}">Remove key</button></sc-if></div>
+<p class="small">{{keyNote}}</p>
+</section>
+<section class="card stack" id="dev-keys">
+<div class="set-head"><h2>Social accounts: developer keys</h2>
+<p class="small">Each platform only lets apps post after you register one with them, once. SOCIAL_SETUP.md in the app folder has the clicks for each. Keys are saved only on this computer (social.json) and sent only to that platform. Then connect your account under Accounts.</p></div>
+<sc-for list="{{keySections}}" as="k" hint-placeholder-count="3">
+<div class="stack" style="border-top: 1px solid var(--line); padding-top: 14px; gap: 10px">
+<div class="row-wrap" style="gap: 8px; align-items: baseline"><h3 style="font-size: 16px">{{k.title}}</h3><span class="small {{k.cls}}" style="font-weight: 700">{{k.state}}</span></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px">
+<label class="field">{{k.idLabel}}<input autocomplete="off" value="{{k.idVal}}" onChange="{{k.onId}}"></label>
+<label class="field">{{k.secretLabel}}<input type="password" autocomplete="off" value="{{k.secretVal}}" onChange="{{k.onSecret}}" placeholder="{{k.secretHint}}"></label>
+</div>
+<p class="small">{{k.redirectLabel}} <code style="user-select: all">{{k.redirect}}</code></p>
+<div class="row-wrap" style="gap: 8px"><button class="btn sm primary" onClick="{{k.save}}" disabled="{{!k.dirty}}">Save {{k.short}} keys</button><sc-if value="{{k.saved}}" hint-placeholder-val="{{false}}"><button class="btn sm" onClick="{{k.clear}}">Remove keys</button></sc-if></div>
+</div>
+</sc-for>
 </section>
 </sc-if>
 <sc-if value="{{pairCode}}" hint-placeholder-val="{{false}}">
-<section class="card" style="display: flex; flex-direction: column; gap: 8px">
-<h2 style="margin: 0; font-size: 20px">Phone app</h2>
-<p style="margin: 0; font-size: 14px; color: #52525B">Open Creator App on your Android phone while it's on the same Wi-Fi as this computer. It finds this computer by itself and asks once for this pairing code:</p>
-<p style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 34px; font-weight: 600; letter-spacing: .12em">{{pairCode}}</p>
-<p style="margin: 0; font-size: 13px; color: #52525B">This computer's address on your Wi-Fi: {{lanAddr}}. Keep the black window open while you use the phone app.</p>
+<section class="card stack">
+<h2>Phone app</h2>
+<p class="small">Open Creator App on your Android phone while it's on the same Wi-Fi as this computer. It finds this computer by itself and asks once for this pairing code:</p>
+<p class="pair">{{pairCode}}</p>
+<p class="small">This computer's address on your Wi-Fi: {{lanAddr}}. Keep the black window open while you use the phone app.</p>
 </section>
 </sc-if>
-<section class="card" style="display: flex; flex-direction: column; gap: 12px">
-<h2 style="margin: 0; font-size: 20px">Approval mode</h2>
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px">
-<sc-for list="{{modes}}" as="m" hint-placeholder-count="3">
-<button onClick="{{m.pick}}" disabled="{{m.locked}}" aria-pressed="{{m.on}}" style="text-align: left; padding: 14px; border-radius: 12px; border: 2px solid {{m.bd}}; background: {{m.bg}}; color: #18181B; display: flex; flex-direction: column; gap: 4px"><strong>{{m.title}}</strong><span style="font-size: 13px; color: #52525B">{{m.desc}}</span><span style="font-size: 12px; font-weight: 600; color: {{m.tagFg}}">{{m.tag}}</span></button>
-</sc-for>
-</div>
-<p style="margin: 0; font-size: 13px; color: #52525B">Decided: everyone starts in Review everything. <span class="guess">Guess</span> The other modes unlock after two weeks.</p>
-</section>
-<div>
-<h2 style="margin: 8px 0 2px; font-size: 20px">Optional features</h2>
-<p style="margin: 0; color: #52525B; font-size: 14px">Off by default. The app offers them after your first week, once you have seen what it makes.</p>
-</div>
-<section class="card" style="display: flex; flex-direction: column; gap: 14px">
-<div style="display: flex; gap: 16px; align-items: flex-start; justify-content: space-between">
-<div><h3 style="margin: 0; font-size: 17px">Repost top performers</h3><p style="margin: 2px 0 0; font-size: 14px; color: #52525B">When a post beats your usual views, run it again on platforms where it hasn't been, or on the same one after a cooldown.</p></div>
-<button onClick="{{toggleRepost}}" aria-pressed="{{repostOn}}" aria-label="Repost top performers" style="flex: none; width: 52px; height: 32px; border-radius: 16px; border: 0; padding: 3px; display: flex; background: {{repostTrack}}; justify-content: {{repostAlign}}"><span style="width: 26px; height: 26px; border-radius: 50%; background: #fff"></span></button>
-</div>
-<sc-if value="{{repostOn}}" hint-placeholder-val="{{false}}">
-<div style="display: flex; flex-direction: column; gap: 14px; border-top: 1px solid #E4E4E7; padding-top: 14px">
-<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 14px; font-weight: 500">Repost when views reach <span class="guess">Guess</span></span>
-<div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{thresholds}}" as="o" hint-placeholder-count="3"><button class="pill" aria-pressed="{{o.on}}" onClick="{{o.pick}}" style="background: {{o.bg}}; color: {{o.fg}}; border-color: {{o.bd}}">{{o.label}}</button></sc-for></div>
-<span style="font-size: 13px; color: #52525B">{{repostExample}}</span></div>
-<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 14px; font-weight: 500">Wait before re-running on the same platform</span>
-<div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{cooldowns}}" as="o" hint-placeholder-count="3"><button class="pill" aria-pressed="{{o.on}}" onClick="{{o.pick}}" style="background: {{o.bg}}; color: {{o.fg}}; border-color: {{o.bd}}">{{o.label}}</button></sc-for></div></div>
-<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 14px; font-weight: 500">At most, per week</span>
-<div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{maxReposts}}" as="o" hint-placeholder-count="3"><button class="pill" aria-pressed="{{o.on}}" onClick="{{o.pick}}" style="background: {{o.bg}}; color: {{o.fg}}; border-color: {{o.bd}}">{{o.label}}</button></sc-for></div></div>
-<p style="margin: 0; font-size: 13px; color: #52525B">Reposts use a fresh cut or new hook, not the identical file, since TikTok penalises repeat uploads. Reposts also land in your review queue first.</p>
-</div>
 </sc-if>
-</section>
-<section class="card" style="display: flex; flex-direction: column; gap: 14px">
-<div style="display: flex; gap: 16px; align-items: flex-start; justify-content: space-between">
-<div><h3 style="margin: 0; font-size: 17px">Shorts that promote long-form</h3><p style="margin: 2px 0 0; font-size: 14px; color: #52525B">For each long-form video, cut teaser shorts that end on a hook and point viewers to the full video.</p></div>
-<button onClick="{{togglePromo}}" aria-pressed="{{promoOn}}" aria-label="Shorts that promote long-form" style="flex: none; width: 52px; height: 32px; border-radius: 16px; border: 0; padding: 3px; display: flex; background: {{promoTrack}}; justify-content: {{promoAlign}}"><span style="width: 26px; height: 26px; border-radius: 50%; background: #fff"></span></button>
-</div>
-<sc-if value="{{promoOn}}" hint-placeholder-val="{{false}}">
-<div style="display: flex; flex-direction: column; gap: 14px; border-top: 1px solid #E4E4E7; padding-top: 14px">
-<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 14px; font-weight: 500">Teasers per long-form video</span>
-<div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{teaserCounts}}" as="o" hint-placeholder-count="3"><button class="pill" aria-pressed="{{o.on}}" onClick="{{o.pick}}" style="background: {{o.bg}}; color: {{o.fg}}; border-color: {{o.bd}}">{{o.label}}</button></sc-for></div></div>
-<div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 14px; font-weight: 500">Post teasers</span>
-<div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{delays}}" as="o" hint-placeholder-count="3"><button class="pill" aria-pressed="{{o.on}}" onClick="{{o.pick}}" style="background: {{o.bg}}; color: {{o.fg}}; border-color: {{o.bd}}">{{o.label}}</button></sc-for></div></div>
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 500">Call to action<input value="{{cta}}" onChange="{{onCta}}"></label>
-<p style="margin: 0; font-size: 13px; color: #52525B">{{promoNote}}</p>
-</div>
-</sc-if>
-</section>
-<section class="card" style="display: flex; gap: 16px; align-items: flex-start; justify-content: space-between">
-<div><h3 style="margin: 0; font-size: 17px">Smart posting times <span style="font-size: 12px; font-weight: 600; color: #52525B; font-family: Inter, sans-serif">After MVP</span></h3><p style="margin: 2px 0 0; font-size: 14px; color: #52525B">Learn each platform's best time slots from your own results instead of generic defaults.</p></div>
-<button onClick="{{toggleSmart}}" aria-pressed="{{smartOn}}" aria-label="Smart posting times" style="flex: none; width: 52px; height: 32px; border-radius: 16px; border: 0; padding: 3px; display: flex; background: {{smartTrack}}; justify-content: {{smartAlign}}"><span style="width: 26px; height: 26px; border-radius: 50%; background: #fff"></span></button>
-</section>
+<p class="small" role="status">{{saveState}}</p>
 </div>
 </sc-if>
 
 </main>
-</div>
+<nav class="tabbar" aria-label="App sections">
+<sc-for list="{{tabbar}}" as="n" hint-placeholder-count="5"><button onClick="{{n.go}}" aria-current="{{n.current}}"><span class="ico i-{{n.key}}"></span>{{n.short}}<sc-if value="{{n.count}}" hint-placeholder-val="{{false}}"><span class="nb">{{n.count}}</span></sc-if></button></sc-for>
+</nav>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1500}}'>
@@ -411,7 +517,7 @@ var PL = [
   { key: 'youtube', name: 'YouTube', abbr: 'YT', color: '#C4231A', picks: ['YouTube Shorts', 'YouTube (long-form)'], note: 'Shorts and long-form from one connection. Public posting works from day one.', who: 'Mara Makes' },
   { key: 'instagram', name: 'Instagram', abbr: 'IG', color: '#B02A73', picks: ['Instagram Reels'], note: 'Reels only.', warn: 'Needs a Business or Creator account. Personal accounts cannot post through apps.', who: '@mara.makes' },
   { key: 'facebook', name: 'Facebook Page', abbr: 'FB', color: '#1A56C4', picks: ['Facebook Reels'], note: 'Reels and long-form go to a Page you manage.', warn: 'Pages only, not personal profiles.', who: 'Mara Makes (Page)' },
-  { key: 'tiktok', name: 'TikTok', abbr: 'TT', color: '#18181B', picks: ['TikTok'], note: 'You confirm each TikTok post with one tap in the review queue.', warn: 'Posts stay private until TikTok audits the app.', who: '@maramakes' },
+  { key: 'tiktok', name: 'TikTok', abbr: 'TT', color: '#EE1D52', picks: ['TikTok'], note: 'You confirm each TikTok post with one tap in the review queue.', warn: 'Posts stay private until TikTok audits the app.', who: '@maramakes' },
   { key: 'x', name: 'X', abbr: 'X', color: '#3F3F46', picks: ['X'], note: 'Planned next after launch.', later: true },
   { key: 'linkedin', name: 'LinkedIn', abbr: 'in', color: '#0B5AA8', picks: ['LinkedIn'], note: 'Planned for later; needs a partner approval.', later: true }
 ];
@@ -423,6 +529,7 @@ var DRAFTS = [
   { id: 'd5', kind: 'Long-form', dur: '14:20', title: 'How I plan a week of content in one hour', caption: 'My full Friday planning session: the board, the filming list, and what I cut. Chapters below.', tags: '#contentplanning #youtubetips', on: ['youtube', 'facebook'], time: 'Sat 10:00 AM', tbg: '#2B3440', long: true }
 ];
 var TEASER = { id: 't1', kind: 'Teaser', dur: '0:31', title: 'Full video: plan a week of content in one hour', caption: 'The whole Friday planning session is up now.', tags: '#contentplanning', on: ['youtube', 'instagram', 'tiktok'], time: 'Sat 12:00 PM', tbg: '#4A3B6B', teaser: true };
+function fmtSize(b) { return b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB'; }
 // What each platform gets. Same rules as compose() in autocut/describe.py.
 var LIM = { youtube: [5000, 15], instagram: [2200, 5], facebook: [5000, 10], tiktok: [2200, 8] };
 function tagList(t) {
@@ -450,8 +557,51 @@ function composePost(k, title, caption, desc, tags, isShort) {
   if (body.length > room) body = body.slice(0, room - 1).replace(/\s+\S*$/, '') + '…';
   return { title: (k === 'facebook' && !isShort) ? title : '', text: tl ? (body + '\n\n' + tl).trim() : body, limit: lim[0] };
 }
-function fmtSize(b) { return b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB'; }
 var STEPS = ['Uploading', 'Transcribing', 'Finding the strongest moments', 'Cutting shorts and reframing to 9:16', 'Editing the long-form video', 'Writing descriptions and hashtags'];
+var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+var SHORT_LEN = { 'under30': [12, 30], '30-60': [30, 60], '60-90': [60, 90], '90-180': [90, 180], 'auto': [15, 90] };
+var LANGS = [['auto', 'Detect'], ['en', 'English'], ['de', 'German'], ['es', 'Spanish'], ['fr', 'French'], ['pt', 'Portuguese'], ['it', 'Italian'], ['nl', 'Dutch'], ['pl', 'Polish'], ['tr', 'Turkish']];
+var DEFAULTS = {
+  make: 'both', shorts: 3, shortLen: '30-60', longLen: 'all', edit: 'natural', language: 'auto', model: 'small',
+  combine: true, music: false,
+  captions: true, capStyle: 'bold', capPos: 'lower', capWords: 3, capColor: '#FACC15', framing: 'face', hook: false,
+  titleTone: 'punchy', emoji: false, channel: '', hashtags: '', textLang: 'video',
+  shortsTo: ['youtube', 'instagram', 'tiktok', 'facebook'], longTo: ['youtube', 'facebook'],
+  freq: 'daily', mode: 'all',
+  sched: {
+    youtube: { days: [0, 1, 2, 3, 4, 5, 6], time: '18:00' }, instagram: { days: [0, 1, 2, 3, 4, 5, 6], time: '12:30' },
+    facebook: { days: [0, 2, 4], time: '18:00' }, tiktok: { days: [0, 1, 2, 3, 4, 5, 6], time: '19:00' }
+  },
+  repost: false, threshold: '2x', cooldown: '30 days', maxRe: '2',
+  promo: false, teasers: '1', delay: 'Same day', cta: 'Full video on my YouTube, link in bio', smart: false,
+  theme: 'dark'
+};
+var TABS = [['cut', 'Cutting'], ['look', 'Look'], ['text', 'Titles & text'], ['post', 'Posting'], ['grow', 'Growth'], ['app', 'App']];
+function clone(o) { return JSON.parse(JSON.stringify(o)); }
+function withDefaults(saved) {
+  var s = clone(DEFAULTS);
+  Object.keys(saved || {}).forEach(function (k) { if (k in DEFAULTS) s[k] = saved[k]; });
+  s.sched = Object.assign(clone(DEFAULTS.sched), (saved && saved.sched) || {});
+  return s;
+}
+// Onboarding answers -> settings. Each answer becomes a setting you can change later.
+function answerToSettings(qid, cur) {
+  var one = cur[0], p = {};
+  if (qid === 'q5') { var codes = { English: 'en', German: 'de', Spanish: 'es', French: 'fr', Portuguese: 'pt' }; p.language = cur.length === 1 && codes[one] ? codes[one] : 'auto'; }
+  if (qid === 'q6') p.make = { 'Shorts only': 'shorts', 'Long-form only': 'long', 'Both': 'both' }[one] || 'both';
+  if (qid === 'q7' && one) p.shorts = { '1': 1, '2 to 3': 3, '4 to 5': 5, 'As many good ones as you find': 8 }[one] || 3;
+  if (qid === 'q8' && one) p.shortLen = { 'Under 30 s': 'under30', '30 to 60 s': '30-60', '60 to 90 s': '60-90', 'Let the app decide': 'auto' }[one] || '30-60';
+  if (qid === 'q9' && one) p.longLen = { '5 to 10 min': '5-10', '10 to 20 min': '10-20', '20 min or more': '20+', 'Keep everything usable': 'all' }[one] || 'all';
+  if (qid === 'q10' && one) { if (one === 'No captions') p.captions = false; else { p.captions = true; p.capStyle = { 'Bold word-by-word': 'bold', 'Clean subtitles': 'clean', 'Minimal': 'minimal' }[one]; } }
+  if (qid === 'q11' && one) p.edit = one.indexOf('Tight') === 0 ? 'tight' : one.indexOf('Light') === 0 ? 'light' : 'natural';
+  if (qid === 'q12') {
+    var m = { 'TikTok': 'tiktok', 'YouTube Shorts': 'youtube', 'Instagram Reels': 'instagram', 'Facebook Reels': 'facebook' };
+    p.shortsTo = cur.map(function (x) { return m[x]; }).filter(Boolean);
+    p.longTo = ['youtube', 'facebook'].filter(function (k) { return k === 'youtube' ? cur.indexOf('YouTube (long-form)') >= 0 : cur.indexOf('Facebook Reels') >= 0; });
+  }
+  if (qid === 'q13' && one) p.freq = { 'Every day': 'daily', 'A few times a week': 'few', 'Only when I approve': 'approve', 'Let the app decide from my results': 'auto' }[one] || 'daily';
+  return p;
+}
 
 class Component extends DCLogic {
   constructor(props) {
@@ -459,26 +609,78 @@ class Component extends DCLogic {
     var picked = {
       q12: ['TikTok', 'YouTube Shorts', 'YouTube (long-form)', 'Instagram Reels']
     };
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem('creatorapp.settings') || 'null'); } catch (e) {}
     this.state = {
-      screen: 'onboard', ob: 0, ans: picked, line: '', tags: '',
+      screen: 'onboard', ob: 0, ans: picked, setTab: 'cut', set: withDefaults(saved), saveState: '',
       conn: { youtube: 'idle', instagram: 'idle', facebook: 'idle', tiktok: 'idle' },
-      up: -1, drafts: {}, mode: 'all',
-      repost: false, threshold: '2x', cooldown: '30 days', maxRe: '2',
-      promo: false, teasers: '1', delay: 'Same day', cta: 'Full video on my YouTube, link in bio', smart: false,
+      up: -1, drafts: {},
       live: false, cloud: false, jobs: [], jobId: null, uploading: null, upPct: 0, upErr: '', editing: {}, hasKey: false, keyDraft: '',
       social: null, keyEdits: {}, socialNotice: '', socialErr: false
     };
     this.saveTimers = {};
     this.timers = [];
+    this.applyTheme(this.state.set.theme);
   }
   componentWillUnmount() { this.timers.forEach(clearTimeout); }
   later(fn, ms) { this.timers.push(setTimeout(fn, ms)); }
-  pill(on, pick, label) {
-    return { label: label, on: on, pick: pick, bg: on ? '#18181B' : '#fff', fg: on ? '#fff' : '#27272A', bd: on ? '#18181B' : '#D4D4D8' };
+  pill(on, pick, label) { return { label: label, on: on, pick: pick }; }
+  isLight(theme) {
+    if (theme === 'light') return true;
+    if (theme === 'auto') { try { return window.matchMedia('(prefers-color-scheme: light)').matches; } catch (e) {} }
+    return false;
   }
-  choice(key, values) {
+  applyTheme(theme) {
+    var light = this.isLight(theme);
+    try {
+      document.body.style.background = light ? '#F6F6F9' : '#0A0A0F';
+      var m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', light ? '#F6F6F9' : '#0A0A0F');
+    } catch (e) {}
+  }
+  // ---------- settings: one object, saved on the computer (library/settings.json) so the phone and PC share it ----------
+  getSet(path) {
+    var v = this.state.set;
+    path.split('.').forEach(function (k) { v = v == null ? v : v[k]; });
+    return v;
+  }
+  setSet(patchOrPath, value) {
+    var s = clone(this.state.set);
+    if (typeof patchOrPath === 'string') {
+      var keys = patchOrPath.split('.'), o = s;
+      for (var i = 0; i < keys.length - 1; i++) o = o[keys[i]] = o[keys[i]] || {};
+      o[keys[keys.length - 1]] = value;
+    } else Object.assign(s, patchOrPath);
+    this.setState({ set: s });
+    if ('theme' in s) this.applyTheme(s.theme);
+    this.saveSettings(s);
+  }
+  saveSettings(s) {
     var self = this;
-    return values.map(function (v) { return self.pill(self.state[key] === v, function () { var o = {}; o[key] = v; self.setState(o); }, v); });
+    try { localStorage.setItem('creatorapp.settings', JSON.stringify(s)); } catch (e) {}
+    if (!this.state.live) { this.setState({ saveState: 'Saved in this browser.' }); return; }
+    clearTimeout(this.setTimer);
+    this.setState({ saveState: 'Saving…' });
+    this.setTimer = setTimeout(function () {
+      self.api('POST', 'api/settings', self.state.set)
+        .then(function () { self.setState({ saveState: 'Saved on your computer. The phone app uses the same settings.' }); })
+        .catch(function (e) { self.setState({ saveState: 'Saved in this browser only (the app on your computer is older: ' + e.message + ').' }); });
+    }, 500);
+  }
+  loadSettings(answers) {
+    var self = this;
+    return this.api('GET', 'api/settings').then(function (r) {
+      if (r && r.settings) { self.setState({ set: withDefaults(r.settings) }); self.applyTheme(r.settings.theme); return; }
+      // First run with the settings store: carry over onboarding answers saved by an older version.
+      if (answers) {
+        var p = {};
+        Object.keys(answers).forEach(function (q) { Object.assign(p, answerToSettings(q, answers[q] || [])); });
+        self.setSet(p);
+      }
+    }).catch(function () {});
+  }
+  choice(path, values) {
+    var self = this, cur = this.getSet(path);
+    return values.map(function (v) { return self.pill(cur === v, function () { self.setSet(path, v); }, v); });
   }
   pickAnswer(q, v) {
     var cur = (this.state.ans[q.id] || []).slice();
@@ -489,6 +691,8 @@ class Component extends DCLogic {
     var ans = Object.assign({}, this.state.ans); ans[q.id] = cur;
     this.setState({ ans: ans });
     try { localStorage.setItem('creatorapp.answers', JSON.stringify(ans)); } catch (e) {}
+    var p = answerToSettings(q.id, cur);
+    if (Object.keys(p).length) this.setSet(p);
   }
   wanted() {
     var p = this.state.ans.q12 || [];
@@ -507,14 +711,16 @@ class Component extends DCLogic {
   }
   componentDidMount() {
     var self = this;
+    var q0 = new URLSearchParams(location.search);
+    if (q0.get('screen')) this.setState({ screen: q0.get('screen'), setTab: q0.get('tab') || 'cut' });
+    try { window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', function () { self.applyTheme(self.state.set.theme); self.setState({}); }); } catch (e) {}
     fetch('api/health', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (h) {
       if (!h || !h.ok) return;
       var saved = null;
       try { saved = JSON.parse(localStorage.getItem('creatorapp.answers') || 'null'); } catch (e) {}
-      var patch = { live: true, cloud: !!h.cloud, hasKey: h.claude_key, pairCode: h.pair_code || '', lanAddr: (h.lan || []).join(', '), screen: 'upload' };
+      var patch = { live: true, cloud: !!h.cloud, hasKey: h.claude_key, musicName: h.music || '', pairCode: h.pair_code || '', lanAddr: (h.lan || []).join(', '), screen: q0.get('screen') || 'upload' };
       if (saved) patch.ans = saved;
-      if (h.voice) { patch.line = h.voice.about || ''; patch.tags = h.voice.tags || ''; }
-      var q = new URLSearchParams(location.search);
+      var q = q0;
       if (q.get('connected') || q.get('social_error')) {
         var nm = { youtube: 'YouTube', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok' };
         patch.screen = 'connect';
@@ -523,6 +729,7 @@ class Component extends DCLogic {
         try { history.replaceState(null, '', location.pathname); } catch (e) {}
       }
       self.setState(patch);
+      self.loadSettings(saved);
       self.loadSocial();
       self.refreshJobs(true).then(function () { self.watchPosts(); });
     }).catch(function () {});
@@ -561,26 +768,26 @@ class Component extends DCLogic {
     }).catch(function () { self.pollTimer = setTimeout(function () { self.poll(id); }, 4000); });
   }
   liveOptions() {
-    var a = this.state.ans, one = function (k) { return (a[k] || [])[0]; };
-    var o = { shorts: 3, min_seconds: 20, max_seconds: 60, captions: true, make_shorts: true, make_longform: true };
-    o.shorts = { '1': 1, '2 to 3': 3, '4 to 5': 5, 'As many good ones as you find': 8 }[one('q7')] || 3;
-    var len = { 'Under 30 s': [12, 30], '30 to 60 s': [30, 60], '60 to 90 s': [60, 90] }[one('q8')];
-    if (len) { o.min_seconds = len[0]; o.max_seconds = len[1]; }
-    if (one('q10') === 'No captions') o.captions = false;
-    if (one('q6') === 'Shorts only') o.make_longform = false;
-    if (one('q6') === 'Long-form only') o.make_shorts = false;
-    var langs = (a.q5 || []).filter(function (l) { return l !== 'Other'; });
-    var codes = { English: 'en', German: 'de', Spanish: 'es', French: 'fr', Portuguese: 'pt' };
-    if (langs.length === 1 && (a.q5 || []).length === 1) o.language = codes[langs[0]];
+    // Only fields the cutter knows (autocut.pipeline.Options); unknown keys would be refused.
+    var st = this.state.set, len = SHORT_LEN[st.shortLen] || [20, 60];
+    var o = { shorts: Number(st.shorts) || 3, min_seconds: len[0], max_seconds: len[1], captions: st.captions !== false,
+      make_shorts: st.make !== 'long', make_longform: st.make !== 'shorts', whisper_model: st.model || 'small',
+      combine: st.combine !== false, music: !!(st.music && this.state.musicName) };
+    if (st.language && st.language !== 'auto') o.language = st.language;
     return o;
   }
-  uploadFile(file) {
-    // Sends the video in 8 MB pieces, so a phone on shaky Wi-Fi or mobile data can retry a piece instead of
-    // starting over, and no single request runs long enough to time out.
+  uploadFile(file) { if (file) this.uploadFiles([file]); }
+  uploadFiles(list) {
+    // Sends each video in 8 MB pieces, so a phone on shaky Wi-Fi or mobile data can retry a piece instead of
+    // starting over, and no single request runs long enough to time out. Several videos go into one job.
     var self = this;
-    if (!file) return;
+    var files = Array.prototype.slice.call(list || []).filter(function (f) { return f && f.size; });
+    if (!files.length) return;
+    if (files.length > 30) { this.setState({ upErr: 'Up to 30 videos at once, please.' }); return; }
+    var file = files[0], part = 0, done = 0;
+    var total = files.reduce(function (a, f) { return a + f.size; }, 0);
     var opts = this.liveOptions(), PIECE = 8 * 1024 * 1024, tries = 0;
-    this.setState({ uploading: { name: file.name, size: file.size }, upPct: 0, upErr: '', jobId: null });
+    this.setState({ uploading: { name: files.length > 1 ? files.length + ' videos' : file.name, size: total }, upPct: 0, upErr: '', jobId: null });
     var lost = function (msg) {
       self.setState({ uploading: null, upErr: msg || (self.state.cloud ? 'Lost the connection to the server. Check your internet and try again.' : 'Lost the connection to the app. Is its black window still open?') });
     };
@@ -603,25 +810,32 @@ class Component extends DCLogic {
       });
     };
     var send = function (id, offset) {
-      if (offset >= file.size) { tries = 0; return finish(id); }
+      if (offset >= file.size) {
+        tries = 0;
+        if (part + 1 >= files.length) return finish(id);
+        done += file.size; part += 1; file = files[part];
+        return send(id, 0);
+      }
       var end = Math.min(offset + PIECE, file.size);
-      var xhr = req('PUT', 'api/uploads/' + id + '?offset=' + offset, {}, file.slice(offset, end), function (st, j) {
+      var xhr = req('PUT', 'api/uploads/' + id + '?offset=' + offset + (files.length > 1 ? '&part=' + part : ''), {}, file.slice(offset, end), function (st, j) {
         if (st === 200) { tries = 0; return send(id, j.size); }
         if (st === 409 && typeof j.size === 'number') return send(id, j.size);
         if (tries++ < 6) return setTimeout(function () { send(id, typeof j.size === 'number' ? j.size : offset); }, 2000 * tries);
         lost(j.error);
       });
       xhr.upload.onprogress = function (e) {
-        var pct = Math.floor(100 * (offset + e.loaded) / file.size);
+        var pct = Math.floor(100 * (done + offset + e.loaded) / total);
         if (pct !== self.state.upPct) self.setState({ upPct: Math.min(pct, 99) });
       };
     };
-    req('POST', 'api/uploads', {
+    var head = {
       'X-Filename': encodeURIComponent(file.name),
       'X-Options': encodeURIComponent(JSON.stringify(opts)),
       'X-Size': String(file.size)
-    }, null, function (st, j) {
-      if (st === 404) return self.uploadWhole(file, opts);  // older app on the computer
+    };
+    if (files.length > 1) head['X-Files'] = encodeURIComponent(JSON.stringify(files.map(function (f) { return { name: f.name, size: f.size }; })));
+    req('POST', 'api/uploads', head, null, function (st, j) {
+      if (st === 404 && files.length === 1) return self.uploadWhole(file, opts);  // older app on the computer
       if (st >= 300 || st === 0) return lost(j.error);
       send(j.id, 0);
     });
@@ -648,12 +862,6 @@ class Component extends DCLogic {
     xhr.send(file);
   }
   liveDraftKey(jobId, draftId) { return jobId + ':' + draftId; }
-  saveVoice(v) {
-    if (!this.state.live) return;
-    var self = this;
-    clearTimeout(this.voiceTimer);
-    this.voiceTimer = setTimeout(function () { self.api('POST', 'api/voice', v).catch(function () {}); }, 600);
-  }
   rewriteCopy(jobId) {
     var self = this;
     this.api('POST', 'api/jobs/' + jobId + '/copy', {}).then(function (job) { self.putJob(job); self.watchCopy(jobId); }).catch(function () {});
@@ -711,6 +919,15 @@ class Component extends DCLogic {
       return self.refreshJobs(false);
     }).then(function () { self.watchPosts(); }).catch(function (e) { self.setState({ socialNotice: 'Posting failed to start: ' + e.message, socialErr: true }); });
   }
+  uploadMusic(file) {
+    var self = this;
+    if (!file) return;
+    this.setState({ musicBusy: true, musicErr: '' });
+    fetch('api/music', { method: 'PUT', headers: { 'X-Filename': encodeURIComponent(file.name) }, body: file })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.statusText); return j; }); })
+      .then(function (j) { self.setState({ musicBusy: false, musicName: j.music }); self.setSet({ music: true }); })
+      .catch(function (e) { self.setState({ musicBusy: false, musicErr: e.message }); });
+  }
   saveKey(key) {
     var self = this;
     this.api('POST', 'api/key', { key: key }).then(function (r) { self.setState({ hasKey: r.claude_key, keyDraft: '' }); });
@@ -720,9 +937,122 @@ class Component extends DCLogic {
     var d = Object.assign({}, this.state.drafts); d[id] = Object.assign({}, this.draftState(id), patch);
     this.setState({ drafts: d });
   }
-  toggle(on, fn) { return { on: on, track: on ? '#2448C9' : '#A1A1AA', align: on ? 'flex-end' : 'flex-start', fn: fn }; }
+  settingsGroups(tab) {
+    // Every row: label, optional desc, a control, and whether the cutter/poster uses it yet (soon = not wired).
+    var self = this, st = this.state.set, s = this.state;
+    var seg = function (path, label, desc, opts, extra) {
+      var cur = self.getSet(path);
+      return Object.assign({ isSeg: true, label: label, desc: desc, opts: opts.map(function (o) {
+        return { label: o[1], v: o[0], on: cur === o[0], pick: function () { self.setSet(path, o[0]); } };
+      }) }, extra || {});
+    };
+    var multi = function (path, label, desc, opts, extra) {
+      var cur = self.getSet(path) || [];
+      return Object.assign({ isSeg: true, label: label, desc: desc, opts: opts.map(function (o) {
+        var on = cur.indexOf(o[0]) >= 0;
+        return { label: o[1], on: on, pick: function () {
+          var next = on ? cur.filter(function (x) { return x !== o[0]; }) : cur.concat([o[0]]);
+          if (typeof o[0] === 'number') next.sort(); self.setSet(path, next);
+        } };
+      }) }, extra || {});
+    };
+    var sw = function (path, label, desc, extra) {
+      var on = !!self.getSet(path);
+      return Object.assign({ isSwitch: true, cls: 'inline', label: label, desc: desc, on: on, toggle: function () { self.setSet(path, !on); } }, extra || {});
+    };
+    var text = function (path, label, desc, ph, extra) {
+      return Object.assign({ isText: true, label: label, desc: desc, ph: ph || '', val: self.getSet(path) || '', onInput: function (e) { self.setSet(path, e.target.value); } }, extra || {});
+    };
+    var soon = { soon: true };
+    var plats = [['youtube', 'YouTube'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['tiktok', 'TikTok']];
+    var tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) {}
+    if (tab === 'cut') return [
+      { title: 'What to make', desc: 'Used for every new upload.', rows: [
+        seg('make', 'From each upload', '', [['both', 'Shorts + long-form'], ['shorts', 'Shorts only'], ['long', 'Long-form only']]),
+        st.make !== 'long' && seg('shorts', 'Shorts per upload', 'The most the app will cut. It makes fewer if the video has fewer good moments.', [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [8, 'As many as are good']]),
+        st.make !== 'long' && seg('shortLen', 'Short length', 'YouTube Shorts, Reels and TikTok all take up to 3 minutes, but under a minute usually performs best.', [['under30', 'Under 30 s'], ['30-60', '30–60 s'], ['60-90', '60–90 s'], ['90-180', '1.5–3 min'], ['auto', 'Let the app decide']]),
+        st.make !== 'shorts' && seg('longLen', 'Long-form length', '', [['5-10', '5–10 min'], ['10-20', '10–20 min'], ['20+', '20 min +'], ['all', 'Keep everything usable']], soon)
+      ].filter(Boolean) },
+      { title: 'Editing', rows: [
+        seg('edit', 'Editing style', 'Today the long-form cuts every pause over half a second, plus retakes when Claude picks.', [['tight', 'Tight and fast'], ['natural', 'Natural'], ['light', 'Light touch']], soon),
+        seg('language', 'Spoken language', 'Setting it avoids wrong guesses on short or noisy clips.', LANGS),
+        seg('model', 'Transcription', 'Accurate is slower and downloads a bigger speech model (about 1.5 GB) the first time.', [['base', 'Fast'], ['small', 'Balanced'], ['medium', 'Accurate']])
+      ] },
+      { title: 'Several videos and videos without talking', desc: 'Videos with little or no talking are cut by what happens on screen: movement, scene changes and how lively the sound is. When you upload several at once, the long-form joins them in the order you picked.', rows: [
+        sw('combine', 'Highlight reel', 'With several videos, also make one short with a few seconds from each.'),
+        sw('music', 'Music under clips without talking', 'Replaces their own sound with your track. Use music you have the rights to; platforms mute songs that aren\'t cleared.'),
+        { isMusic: true, label: 'Music track', desc: '', liveOnly: !s.live }
+      ] }
+    ];
+    if (tab === 'look') return [
+      { title: 'Captions', rows: [
+        sw('captions', 'Burn captions into shorts', 'Most people watch shorts muted. Clips without talking never get captions.'),
+        st.captions && seg('capStyle', 'Caption style', '', [['bold', 'Bold word-by-word'], ['clean', 'Clean subtitles'], ['minimal', 'Minimal'], ['karaoke', 'Highlight current word']], soon),
+        st.captions && seg('capPos', 'Position', '', [['lower', 'Lower third'], ['middle', 'Middle'], ['top', 'Top']], soon),
+        st.captions && seg('capWords', 'Words per line', '', [[1, '1'], [2, '2'], [3, '3'], [5, '5']], soon),
+        st.captions && Object.assign(seg('capColor', 'Highlight colour', '', [['#FACC15', 'Yellow'], ['#FFFFFF', 'White'], ['#22D3EE', 'Cyan'], ['#4ADE80', 'Green'], ['#F472B6', 'Pink']], soon), { isSeg: false, isSwatch: true })
+      ].filter(Boolean) },
+      { title: 'Framing', rows: [
+        seg('framing', 'Turning wide video into 9:16', 'Follow my face is what the cutter does today.', [['face', 'Follow my face'], ['center', 'Keep centred'], ['fit', 'Fit whole frame (blurred bars)']], soon),
+        sw('hook', 'Hook title on the first 2 seconds', 'Shows the short\'s title as big text at the start.', soon)
+      ] }
+    ];
+    if (tab === 'text') return [
+      { title: 'Your voice', desc: 'Used when the app writes titles, descriptions and hashtags.', rows: [
+        Object.assign(text('channel', 'Your channel in one line', '', 'Daily productivity tips from a full-time creator'), { isText: false, isArea: true }),
+        seg('titleTone', 'Title tone', '', [['punchy', 'Punchy'], ['friendly', 'Friendly'], ['informative', 'Informative'], ['calm', 'Calm']]),
+        sw('emoji', 'Emoji in captions'),
+        seg('textLang', 'Write titles and captions in', '', [['video', 'Same as the video'], ['en', 'English'], ['de', 'German'], ['es', 'Spanish'], ['fr', 'French']]),
+        text('hashtags', 'Hashtags you always use', 'Put first in every post\'s hashtags.', '#productivity #creatorlife')
+      ] }
+    ];
+    if (tab === 'post') return [
+      { title: 'Approval', rows: [{ isModes: true, label: 'Approval mode', desc: 'Everyone starts in Review everything. The other modes unlock after two weeks.' }] },
+      { title: 'Where posts go', desc: 'Approving a draft posts it to these, if the account is connected.', rows: [
+        multi('shortsTo', 'Shorts go to', '', [['youtube', 'YouTube Shorts'], ['instagram', 'Instagram Reels'], ['facebook', 'Facebook Reels'], ['tiktok', 'TikTok']]),
+        multi('longTo', 'Long-form goes to', '', [['youtube', 'YouTube'], ['facebook', 'Facebook Page']]),
+        { isSeg: true, label: 'Who can see new YouTube uploads', desc: s.live ? '' : 'Saved with your YouTube connection.', liveOnly: !s.live, opts: [['public', 'Everyone'], ['unlisted', 'Anyone with the link'], ['private', 'Only me']].map(function (o) {
+          var cur = (s.social && s.social.youtube_privacy) || 'public';
+          return { label: o[1], on: cur === o[0], pick: function () { if (s.live) self.socialCall('api/social/prefs', { youtube_privacy: o[0] }); } };
+        }) }
+      ] },
+      { title: 'Schedule', desc: 'Today approved drafts post right away. With a schedule they would wait for the next slot below.' + (tz ? ' Times are in ' + tz.replace('_', ' ') + '.' : ''), rows: [
+        seg('freq', 'How often', '', [['daily', 'Every day'], ['few', 'A few times a week'], ['approve', 'Only when I approve'], ['auto', 'Learn from my results']], soon)
+      ].concat(plats.reduce(function (acc, p) {
+        acc.push(multi('sched.' + p[0] + '.days', p[1] + ' days', '', DAYS.map(function (d, i) { return [i, d]; }), soon));
+        acc.push(Object.assign({ isTime: true, cls: 'inline', label: p[1] + ' time', val: self.getSet('sched.' + p[0] + '.time') || '', onInput: function (e) { self.setSet('sched.' + p[0] + '.time', e.target.value); } }, soon));
+        return acc;
+      }, [])) }
+    ];
+    if (tab === 'grow') {
+      var mult = { '1.5x': 1.5, '2x': 2, '3x': 3 }[st.threshold] || 2;
+      return [
+        { title: 'Repost top performers', desc: 'When a post beats your usual views, run it again where it hasn\'t been, or on the same platform after a cooldown. Reposts use a fresh cut or new hook and land in your review queue first.', rows: [
+          sw('repost', 'Repost top performers', '', soon),
+          st.repost && seg('threshold', 'Repost when views reach', 'Example: if your median short gets 3,100 views, a post needs ' + Math.round(3100 * mult).toLocaleString('en-US') + '.', [['1.5x', '1.5× median'], ['2x', '2× median'], ['3x', '3× median']], soon),
+          st.repost && seg('cooldown', 'Wait before re-running on the same platform', '', [['14 days', '14 days'], ['30 days', '30 days'], ['60 days', '60 days']], soon),
+          st.repost && seg('maxRe', 'At most, per week', '', [['1', '1 repost'], ['2', '2 reposts'], ['3', '3 reposts']], soon)
+        ].filter(Boolean) },
+        { title: 'Shorts that promote long-form', desc: 'For each long-form video, cut teaser shorts that end on a hook and point viewers to the full video.', rows: [
+          sw('promo', 'Promo teasers', '', soon),
+          st.promo && seg('teasers', 'Teasers per long-form video', '', [['1', '1'], ['2', '2'], ['3', '3']], soon),
+          st.promo && seg('delay', 'Post teasers', '', [['Same day', 'Same day'], ['1 day after', '1 day after'], ['2 days after', '2 days after']], soon),
+          st.promo && text('cta', 'Call to action', '', '', soon)
+        ].filter(Boolean) },
+        { title: 'Smart posting times', rows: [sw('smart', 'Learn my best time slots', 'Learns each platform\'s best slots from your own results instead of fixed times.', soon)] }
+      ];
+    }
+    if (tab === 'app') return [
+      { title: 'Appearance', rows: [seg('theme', 'Theme', '', [['dark', 'Dark'], ['light', 'Light'], ['auto', 'Match device']])] },
+      { title: 'Start over', rows: [
+        { isButton: true, cls: 'inline wraps', label: 'Answer the setup questions again', desc: 'Your answers overwrite the matching settings.', buttonLabel: 'Open questions', press: function () { self.setState({ screen: 'onboard', ob: 0 }); } },
+        { isButton: true, cls: 'inline wraps', label: 'Reset all settings', desc: 'Back to the defaults. Accounts and keys stay connected.', buttonLabel: 'Reset', press: function () { self.setSet(clone(DEFAULTS)); } }
+      ] }
+    ];
+    return [];
+  }
   renderVals() {
-    var self = this, s = this.state;
+    var self = this, s = this.state, st = s.set;
     var go = function (screen) { return function () { self.setState({ screen: screen }); }; };
     var wanted = s.live ? PL.filter(function (p) { return !p.later; }) : this.wanted();
     var live = wanted.filter(function (p) { return !p.later; });
@@ -730,10 +1060,12 @@ class Component extends DCLogic {
     var onPc = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
     var job = s.live ? this.currentJob() : null;
     var upDone = s.live ? !!(job && job.status === 'done') : s.up >= STEPS.length;
-    var list = s.live ? [] : upDone ? DRAFTS.slice(0, 4).concat(s.promo ? [DRAFTS[4], TEASER] : [DRAFTS[4]]) : [];
-    if (upDone && s.promo && s.teasers !== '1') {
-      for (var t = 2; t <= Number(s.teasers); t++) list.push(Object.assign({}, TEASER, { id: 't' + t, title: 'Teaser ' + t + ': the planning board walkthrough', dur: '0:2' + (t + 2), time: t === 2 ? 'Sun 12:00 PM' : 'Mon 12:00 PM' }));
+    var target = function (isLong) { return (isLong ? st.longTo : st.shortsTo) || []; };
+    var list = s.live ? [] : upDone ? DRAFTS.slice(0, 4).concat(st.promo ? [DRAFTS[4], TEASER] : [DRAFTS[4]]) : [];
+    if (upDone && st.promo && st.teasers !== '1') {
+      for (var t = 2; t <= Number(st.teasers); t++) list.push(Object.assign({}, TEASER, { id: 't' + t, title: 'Teaser ' + t + ': the planning board walkthrough', dur: '0:2' + (t + 2), time: t === 2 ? 'Sun 12:00 PM' : 'Mon 12:00 PM' }));
     }
+    if (!s.live) list = list.map(function (d) { return Object.assign({}, d, { on: target(!!d.long).filter(function (k) { return d.on.indexOf(k) >= 0 || d.teaser; }) }); });
     if (s.live) {
       s.jobs.forEach(function (j) {
         if (j.status !== 'done') return;
@@ -743,11 +1075,11 @@ class Component extends DCLogic {
           list.push({
             id: j.id + ':' + dr.id, jobId: j.id, draftId: dr.id, live: true, server: dr, long: isLong, kind: dr.kind,
             dur: Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'), title: dr.title, caption: dr.caption,
-            tags: dr.hashtags || '', on: isLong ? ['youtube', 'facebook'] : ['youtube', 'instagram', 'tiktok', 'facebook'],
+            tags: dr.hashtags || '', on: target(isLong).slice(),
             copySource: dr.copy_source || '', rewriting: !!j.rewriting, jobKey: j.id,
             time: 'once accounts are connected',
-            from: 'From ' + j.name + ' · ' + when + (j.plan_source === 'heuristic' ? ' · simple picker' : ''),
-            why: j.plan_source === 'claude' ? dr.reason : '',
+            from: 'From ' + (dr.source && (j.sources || []).length > 1 ? dr.source : j.name) + ' · ' + when + ((dr.picker || j.plan_source) === 'heuristic' ? ' · simple picker' : ''),
+            why: ['claude', 'visual', 'mix'].indexOf(dr.picker || j.plan_source) >= 0 ? dr.reason : '',
             videoUrl: 'media/' + j.id + '/' + encodeURIComponent(dr.file) + '#t=0.1',
             downloadUrl: 'media/' + j.id + '/' + encodeURIComponent(dr.file) + '?download=1'
           });
@@ -757,17 +1089,17 @@ class Component extends DCLogic {
     var counts = { pending: 0, approved: 0, discarded: 0 };
     var soc = s.social;
     var drafts = list.map(function (d) {
-      var st = d.live ? Object.assign({ status: 'pending', priv: '' }, d.server, { editing: !!s.editing[d.id], trimmed: false, title: null, caption: null }) : self.draftState(d.id);
-      if (d.live) { st.title = d.server.title; st.caption = d.server.caption; st.description = d.server.description || ''; st.hashtags = d.server.hashtags != null ? d.server.hashtags : d.tags; }
+      var dst = d.live ? Object.assign({ status: 'pending', priv: '' }, d.server, { editing: !!s.editing[d.id], trimmed: false, title: null, caption: null }) : self.draftState(d.id);
+      if (d.live) { dst.title = d.server.title; dst.caption = d.server.caption; dst.description = d.server.description || ''; dst.hashtags = d.server.hashtags != null ? d.server.hashtags : d.tags; }
       var setD = d.live
         ? function (patch, delay) {
             if ('editing' in patch) { var ed = Object.assign({}, s.editing); ed[d.id] = patch.editing; self.setState({ editing: ed }); delete patch.editing; }
             if (Object.keys(patch).length) self.editLiveDraft(d.jobId, d.draftId, patch, delay);
           }
         : function (patch) { self.setDraft(d.id, patch); };
-      var title = st.title != null ? st.title : d.title;
-      var caption = st.caption != null ? st.caption : (d.teaser ? d.caption + ' ' + s.cta + '.' : d.caption);
-      counts[st.status]++;
+      var title = dst.title != null ? dst.title : d.title;
+      var caption = dst.caption != null ? dst.caption : (d.teaser ? d.caption + ' ' + st.cta + '.' : d.caption);
+      counts[dst.status]++;
       var hasTT = !d.live && d.on.indexOf('tiktok') >= 0 && wanted.some(function (p) { return p.key === 'tiktok'; });
       var posts = (d.live && d.server.posts) || {};
       var liveTargets = d.live ? d.on.filter(function (k) { return soc && soc[k] && soc[k].connected; }) : [];
@@ -778,13 +1110,13 @@ class Component extends DCLogic {
         var name = k === 'youtube' ? (d.long ? 'YouTube' : 'YouTube Shorts') : k === 'instagram' ? 'Reels' : k === 'facebook' ? 'Facebook' : 'TikTok';
         if (d.live) {
           var post = posts[k], conn = !!(soc && soc[k] && soc[k].connected);
-          var lab = !post ? (conn ? (st.status === 'approved' ? 'not posted' : 'posts when approved') : 'not connected')
+          var lab = !post ? (conn ? (dst.status === 'approved' ? 'not posted' : 'posts when approved') : 'not connected')
             : post.status === 'queued' ? 'waiting to upload' : post.status === 'posting' ? 'uploading…'
             : post.status === 'done' ? (k === 'tiktok' ? 'in your TikTok inbox' : 'posted') : 'failed';
-          if (post && post.status === 'error') postNotes.push({ name: p.name, text: post.error, bg: '#FDECEC', fg: '#8A1C1C' });
+          if (post && post.status === 'error') postNotes.push({ name: p.name, text: post.error, cls: 'err' });
           if (post && post.status === 'done' && post.note) {
             var cap = post.caption || '', ck = d.id + ':' + k;
-            postNotes.push({ name: p.name, text: post.note, bg: '#F4F4F5', fg: '#3F3F46', copy: cap,
+            postNotes.push({ name: p.name, text: post.note, cls: '', copy: cap,
               copyLabel: s.copied === ck ? 'Copied' : 'Copy caption',
               doCopy: function () {
                 var done = function () { self.setState({ copied: ck }); };
@@ -793,58 +1125,58 @@ class Component extends DCLogic {
               } });
           }
           var good = post && post.status === 'done';
-          return { abbr: p.abbr, dot: p.color, fg: good ? '#1F6B35' : post && post.status === 'error' ? '#8A1C1C' : conn ? '#3F3F46' : '#71717A', label: name + ' · ' + lab, url: good ? post.url : '' };
+          return { dot: p.color, cls: good ? 'good' : post && post.status === 'error' ? 'bad' : '', label: name + ' · ' + lab, url: good ? post.url : '' };
         }
         var isWanted = wanted.some(function (w) { return w.key === k; });
         if (!isWanted) return null;
         var ok = s.conn[k] === 'done';
-        return { abbr: p.abbr, dot: p.color, fg: ok ? '#3F3F46' : '#71717A', label: name + ' · ' + (ok ? d.time : 'not connected'), url: '' };
+        return { dot: p.color, cls: ok ? '' : '', label: name + ' · ' + (ok ? d.time : 'not connected'), url: '' };
       }).filter(Boolean);
       var nameOf = function (k) { return PL.filter(function (x) { return x.key === k; })[0].name.replace(' Page', ''); };
-      var blocked = hasTT && !st.priv;
-      var statusLabel = st.status === 'approved' ? (d.live ? 'Approved' : 'Scheduled · ' + d.time) : st.status === 'discarded' ? 'Discarded' : 'Waiting for you';
+      var blocked = hasTT && !dst.priv;
+      var statusLabel = dst.status === 'approved' ? (d.live ? 'Approved' : 'Scheduled · ' + d.time) : dst.status === 'discarded' ? 'Discarded' : 'Waiting for you';
       var anyPosted = Object.keys(posts).some(function (k) { return posts[k].status !== 'error'; });
-      var tagsNow = d.live ? st.hashtags : d.tags;
+      var tagsNow = d.live ? dst.hashtags : (st.hashtags ? st.hashtags + ' ' : '') + d.tags;
       var previews = d.live ? d.on.map(function (k) {
-        var c = composePost(k, title, caption, st.description, tagsNow, !d.long), n = k === 'youtube' ? new Blob([c.text]).size : c.text.length;
+        var c = composePost(k, title, caption, dst.description, tagsNow, !d.long), n = k === 'youtube' ? new Blob([c.text]).size : c.text.length;
         var nm = k === 'youtube' ? (d.long ? 'YouTube' : 'YouTube Shorts') : k === 'instagram' ? 'Instagram Reels' : k === 'facebook' ? 'Facebook' : 'TikTok (you paste it in the app)';
-        return { name: nm, title: c.title, text: c.text, count: n + ' / ' + c.limit + (k === 'youtube' ? ' bytes' : ' characters'), countFg: n > c.limit ? '#8A1C1C' : '#71717A' };
+        return { name: nm, title: c.title, text: c.text, count: n + ' / ' + c.limit + (k === 'youtube' ? ' bytes' : ' characters'), countCls: n > c.limit ? 'fg-err' : '' };
       }) : [];
       var copyNote = !d.live ? '' : d.copySource === 'claude' ? 'Title, caption, description and hashtags written by Claude.'
         : d.copySource === 'transcript' ? 'No Claude key, so these texts are the first sentences and most repeated words from the transcript. Check them before posting.'
         : '';
       var unposted = !Object.keys(posts).length;
       return {
-        kind: d.kind, dur: st.trimmed ? 'trimmed' : d.dur, title: title, caption: caption, tags: tagsNow, chips: chips,
-        live: !!d.live, description: st.description || '', previews: previews,
+        kind: d.kind, dur: dst.trimmed ? 'trimmed' : d.dur, title: title, caption: caption, tags: tagsNow, chips: chips,
+        live: !!d.live, description: dst.description || '', previews: previews,
         descWhere: d.long ? ' and the Facebook video' : '',
         copyNote: d.rewriting ? 'Writing new texts…' : copyNote,
-        canRewrite: d.live && unposted && st.status === 'pending' && s.hasKey && !d.rewriting,
+        canRewrite: d.live && unposted && dst.status === 'pending' && s.hasKey && !d.rewriting,
         rewriting: !!d.rewriting, rewriteLabel: d.copySource === 'claude' ? 'Write again' : 'Rewrite with Claude',
         rewrite: function () { self.rewriteCopy(d.jobKey); },
         onDesc: function (e) { setD({ description: e.target.value }, 700); },
         onTags: function (e) { setD({ hashtags: e.target.value }, 700); },
-        tw: d.live ? (d.long ? '320px' : '170px') : d.long ? '220px' : '108px', th: d.long ? '124px' : '192px', tbg: d.tbg,
-        kindBg: d.long ? '#E0E7FF' : d.teaser ? '#F3E8FF' : '#F4F4F5', kindFg: d.long ? '#1E3A8A' : d.teaser ? '#5B21B6' : '#3F3F46',
-        statusLabel: statusLabel, statusFg: st.status === 'approved' ? '#1F6B35' : '#52525B',
-        opacity: st.status === 'discarded' ? '0.55' : '1',
-        isEditing: st.editing, notEditing: !st.editing,
-        isPending: st.status === 'pending', isDone: st.status !== 'pending',
+        tw: d.live ? (d.long ? '340px' : '180px') : d.long ? '240px' : '118px', th: d.long ? '136px' : '208px', tbg: 'linear-gradient(160deg,' + d.tbg + ',#0B0B12)',
+        kindCls: d.long ? 'long' : d.teaser ? 'teaser' : '',
+        statusLabel: statusLabel, statusCls: dst.status === 'approved' ? 'fg-ok' : 'fg-muted',
+        opacity: dst.status === 'discarded' ? '0.5' : '1',
+        isEditing: dst.editing, notEditing: !dst.editing,
+        isPending: dst.status === 'pending', isDone: dst.status !== 'pending',
         hasVideo: !!d.live, noVideo: !d.live, videoUrl: d.videoUrl || '', downloadUrl: d.downloadUrl || '',
         from: d.from || '', why: d.why || '', canTrim: !d.live,
-        showTikTok: hasTT && st.status === 'pending', tkPrivacy: st.priv, blocked: blocked,
+        showTikTok: hasTT && dst.status === 'pending', tkPrivacy: dst.priv, blocked: blocked,
         approveLabel: d.live ? (remaining.length ? 'Approve and post to ' + remaining.map(nameOf).join(', ') : 'Approve (no accounts connected)') : hasTT ? (blocked ? 'Pick TikTok audience first' : 'Approve, incl. TikTok') : 'Approve',
         postNotes: postNotes,
-        canRepost: d.live && st.status === 'approved' && remaining.length > 0,
+        canRepost: d.live && dst.status === 'approved' && remaining.length > 0,
         repostLabel: 'Post to ' + remaining.map(nameOf).join(', '),
         repost: function () { self.publish(d.jobId, d.draftId, remaining); },
         undoLabel: d.live && anyPosted ? 'Back to waiting (doesn\'t delete posts)' : 'Undo',
-        trimLabel: st.trimmed ? 'Undo trim' : 'Trim start and end',
+        trimLabel: dst.trimmed ? 'Undo trim' : 'Trim start and end',
         onPrivacy: function (e) { setD({ priv: e.target.value }); },
         onTitle: function (e) { setD({ title: e.target.value }, 700); },
         onCaption: function (e) { setD({ caption: e.target.value }, 700); },
-        toggleEdit: function () { setD({ editing: !st.editing }); },
-        trim: function () { self.setDraft(d.id, { trimmed: !st.trimmed }); },
+        toggleEdit: function () { setD({ editing: !dst.editing }); },
+        trim: function () { self.setDraft(d.id, { trimmed: !dst.trimmed }); },
         approve: function () {
           setD({ status: 'approved', editing: false });
           if (d.live && remaining.length) {
@@ -862,12 +1194,13 @@ class Component extends DCLogic {
     });
     var nShorts = list.filter(function (d) { return d.kind === 'Short'; }).length;
     var nTeasers = list.filter(function (d) { return d.teaser; }).length;
+    var busy = s.live ? (s.uploading || s.jobs.some(function (j) { return j.status === 'running' || j.status === 'queued'; })) : (s.up >= 0 && !upDone);
     var navItems = [
-      { section: 'Setup', key: 'onboard', label: 'Questions', badge: (s.ob + 1) + '/4' },
-      { key: 'connect', label: 'Connect accounts', badge: nConn + '/' + live.length },
-      { section: 'Daily', key: 'upload', label: 'Upload', badge: s.live ? (s.uploading || s.jobs.some(function (j) { return j.status === 'running' || j.status === 'queued'; }) ? 'working' : '') : upDone ? 'done' : '' },
-      { key: 'review', label: 'Review queue', badge: counts.pending ? String(counts.pending) : '' },
-      { section: 'Account', key: 'settings', label: 'Settings', badge: '' }
+      { section: 'Daily', key: 'upload', label: 'Upload', short: 'Upload', badge: busy ? 'working' : upDone && !s.live ? 'done' : '' },
+      { key: 'review', label: 'Review queue', short: 'Review', badge: counts.pending ? String(counts.pending) : '', hot: !!counts.pending },
+      { section: 'Setup', key: 'connect', label: 'Accounts', short: 'Accounts', badge: nConn + '/' + live.length },
+      { key: 'onboard', label: 'Questions', short: 'Setup', badge: (s.ob + 1) + '/4' },
+      { key: 'settings', label: 'Settings', short: 'Settings', badge: '' }
     ];
     var obQ = QS.filter(function (q) { return q.s === s.ob; }).map(function (q) {
       var cur = s.ans[q.id] || [];
@@ -875,32 +1208,52 @@ class Component extends DCLogic {
         n: q.n, label: q.label, hint: q.hint || '', guess: q.guess || '',
         isChoice: !!q.options, isNote: !!q.note, isText: !!q.text,
         options: (q.options || []).map(function (v) { return self.pill(cur.indexOf(v) >= 0, function () { self.pickAnswer(q, v); }, v); }),
-        lineVal: s.line, tagVal: s.tags,
-        onLine: function (e) { self.setState({ line: e.target.value }); self.saveVoice({ about: e.target.value, tags: s.tags }); },
-        onTags: function (e) { self.setState({ tags: e.target.value }); self.saveVoice({ about: s.line, tags: e.target.value }); }
+        lineVal: st.channel, tagVal: st.hashtags,
+        onLine: function (e) { self.setSet({ channel: e.target.value }); },
+        onTags: function (e) { self.setSet({ hashtags: e.target.value }); }
       };
     });
-    var rp = this.toggle(s.repost), pr = this.toggle(s.promo), sm = this.toggle(s.smart);
-    var mult = { '1.5x': 1.5, '2x': 2, '3x': 3 }[s.threshold] || 2;
     var modes = [
       { k: 'all', title: 'Review everything', desc: 'Every post waits for your OK.', locked: false },
       { k: 'long', title: 'Review long-form only', desc: 'Shorts post on their own; long-form waits.', locked: true },
       { k: 'auto', title: 'Auto-post', desc: 'Everything posts on schedule without review.', locked: true }
     ];
+    var groups = this.settingsGroups(s.setTab).map(function (g) {
+      return { title: g.title, desc: g.desc || '', rows: g.rows.map(function (r) { return Object.assign({ cls: '', desc: '', soon: false, liveOnly: false }, r); }) };
+    });
+    var opts = this.liveOptions();
+    var langName = (LANGS.filter(function (l) { return l[0] === st.language; })[0] || [0, ''])[1];
+    var summaryChips = [];
+    if (opts.make_shorts) summaryChips.push(opts.shorts === 8 ? 'All good shorts' : 'Up to ' + opts.shorts + (opts.shorts === 1 ? ' short' : ' shorts'), opts.min_seconds + '–' + opts.max_seconds + ' s');
+    if (opts.make_longform) summaryChips.push('Long-form edit');
+    summaryChips.push(opts.captions ? { bold: 'Bold', clean: 'Clean', minimal: 'Minimal', karaoke: 'Highlighted' }[st.capStyle] + ' captions' : 'No captions');
+    summaryChips.push(st.language === 'auto' ? 'Language: detect' : langName);
+    if (opts.combine) summaryChips.push('Highlight reel');
+    if (opts.music) summaryChips.push('Music');
+    var at = s.live ? (s.uploading ? 0 : !job ? -1 : job.status === 'done' ? STEPS.length : job.status === 'queued' ? 1 : Math.max(job.step, 1)) : s.up;
+    var navMap = function (n) {
+      var cur = s.screen === n.key;
+      return { section: n.section || '', key: n.key, label: n.label, short: n.short, badge: n.badge, badgeCls: n.hot ? 'hot' : '', count: n.hot ? n.badge : '', go: go(n.key), current: cur ? 'page' : 'false' };
+    };
     return {
-      nav: navItems.map(function (n) {
-        var cur = s.screen === n.key;
-        return { section: n.section || '', label: n.label, badge: n.badge, go: go(n.key), current: cur ? 'page' : 'false', bg: cur ? '#18181B' : 'transparent', fg: cur ? '#fff' : '#27272A', badgeFg: cur ? '#D4D4D8' : '#52525B' };
-      }),
+      themeCls: this.isLight(st.theme) ? 'light' : '',
+      nav: navItems.map(navMap),
+      tabbar: [navItems[0], navItems[1], navItems[2], navItems[4]].map(navMap),
+      liveCls: s.live ? 'on' : '',
+      statusTitle: s.live ? 'Running on ' + (s.cloud ? 'your server' : 'your computer') : 'Clickable preview',
+      statusText: s.live ? 'Uploads are cut for real. Approved drafts post only to the accounts you connect.' : 'Fake data. Nothing connects to a real account or posts anywhere.',
+      statusShort: s.live ? 'Live' : 'Preview',
       isOnboard: s.screen === 'onboard', isConnect: s.screen === 'connect', isUpload: s.screen === 'upload', isReview: s.screen === 'review', isSettings: s.screen === 'settings',
       obNum: s.ob + 1, obTitle: OB[s.ob][0], obSub: OB[s.ob][1],
-      obDots: OB.map(function (_, i) { return { bg: i <= s.ob ? '#2448C9' : '#D4D4D8' }; }),
+      obDots: OB.map(function (_, i) { return { cls: i <= s.ob ? 'on' : '' }; }),
       obQuestions: obQ, obCanBack: s.ob > 0, obIsLast: s.ob === 3,
       obNextLabel: s.ob === 3 ? 'Save and connect accounts' : 'Next',
       obBack: function () { self.setState({ ob: s.ob - 1 }); },
       obNext: function () { if (s.ob < 3) self.setState({ ob: s.ob + 1 }); else self.setState({ screen: 'connect' }); },
       goConnect: go('connect'), goUpload: go('upload'), goReview: go('review'),
       goOnboardLast: function () { self.setState({ screen: 'onboard', ob: 2 }); },
+      goKeys: function () { self.setState({ screen: 'settings', setTab: 'app' }); },
+      goCutSettings: function (e) { e.preventDefault(); self.setState({ screen: 'settings', setTab: 'cut' }); },
       platforms: wanted.map(function (p) {
         if (s.live) {
           var so = (s.social && s.social[p.key]) || {};
@@ -909,7 +1262,7 @@ class Component extends DCLogic {
           return {
             name: p.name, abbr: p.abbr, color: p.color, note: liveNote, warn: '',
             status: so.connected ? 'Connected as ' + so.account : lc === 'keys' ? 'Needs developer keys' : 'Not connected',
-            statusFg: so.connected ? '#1F6B35' : '#52525B',
+            statusCls: so.connected ? 'fg-ok' : '',
             needsKeys: lc === 'keys', isIdle: lc === 'idle' && onPc, isBusy: false, isDone: lc === 'done', isLater: false,
             hasChoices: so.connected && (so.choices || []).length > 1,
             choices: (so.choices || []).map(function (n, i) { return { name: n, i: String(i) }; }),
@@ -923,18 +1276,15 @@ class Component extends DCLogic {
         return {
           name: p.name, abbr: p.abbr, color: p.color, note: p.note, warn: p.warn || '',
           status: c === 'done' ? 'Connected as ' + p.who : c === 'busy' ? 'Connecting…' : c === 'later' ? 'Not available at launch' : 'Not connected',
-          statusFg: c === 'done' ? '#1F6B35' : '#52525B',
+          statusCls: c === 'done' ? 'fg-ok' : '',
           isIdle: c === 'idle', isBusy: c === 'busy', isDone: c === 'done', isLater: c === 'later', needsKeys: false, hasChoices: false, choices: [],
           connect: function () { self.connect(p.key); },
           disconnect: function () { var d = Object.assign({}, s.conn); d[p.key] = 'idle'; self.setState({ conn: d }); }
         };
       }),
       connectedSummary: nConn + ' of ' + live.length + ' connected. You can add more later.',
-      goSettings: go('settings'),
       notOnPc: s.live && !onPc,
-      socialNotice: s.socialNotice, socialNoticeBg: s.socialErr ? '#FDECEC' : '#E8F5EC', socialNoticeFg: s.socialErr ? '#8A1C1C' : '#1F4D2B',
-      ytPrivacy: (s.social && s.social.youtube_privacy) || 'public',
-      onYtPrivacy: function (e) { self.socialCall('api/social/prefs', { youtube_privacy: e.target.value }); },
+      socialNotice: s.socialNotice, socialNoticeCls: s.socialErr ? 'err' : 'ok',
       keySections: [
         { sec: 'youtube', plat: 'youtube', title: 'YouTube (Google Cloud)', short: 'YouTube', idLabel: 'OAuth client ID', secretLabel: 'Client secret', redirectLabel: 'Google picks the address itself for a Desktop app client. For reference, it is' },
         { sec: 'meta', plat: 'facebook', title: 'Facebook Page and Instagram (one Meta app)', short: 'Meta', idLabel: 'App ID', secretLabel: 'App secret', redirectLabel: 'Add both of these to Valid OAuth Redirect URIs:' },
@@ -947,7 +1297,7 @@ class Component extends DCLogic {
         return {
           title: k.title, short: k.short, idLabel: k.idLabel, secretLabel: k.secretLabel, redirectLabel: k.redirectLabel,
           redirect: k.sec === 'meta' ? [red.facebook, red.instagram].join('  and  ') : red[k.plat] || '',
-          saved: !!so.has_keys, state: so.has_keys ? 'Saved' : 'Not set', fg: so.has_keys ? '#1F6B35' : '#6B4100',
+          saved: !!so.has_keys, state: so.has_keys ? 'Saved' : 'Not set', cls: so.has_keys ? 'fg-ok' : 'fg-warn',
           idVal: idVal, secretVal: ed.secret || '', secretHint: so.has_keys ? 'Saved. Type a new one to replace it.' : '',
           dirty: (ed.id != null && ed.id.trim() !== (so.client_id || '')) || !!(ed.secret && ed.secret.trim()),
           onId: function (e) { setEd({ id: e.target.value }); },
@@ -967,67 +1317,67 @@ class Component extends DCLogic {
       upDone: upDone,
       upName: s.uploading ? s.uploading.name : job ? job.name : '2026-12-09_morning.mov',
       upMeta: s.live ? fmtSize(s.uploading ? s.uploading.size : job ? job.size : 0) : '38 min · 4.1 GB',
+      showBar: !upDone && at >= 0,
+      barPct: Math.round(100 * Math.max(0, at === 0 && s.live ? s.upPct / 100 * 0.2 : at / STEPS.length)),
       upHint: s.live && job && (job.status === 'running' || job.status === 'queued')
-        ? (job.status === 'queued' ? 'Waiting for the video before this one to finish.' : 'This runs on ' + (s.cloud ? 'your cloud server' : 'your computer') + ' and takes roughly as long as the video itself. The first video also downloads the speech model (about 500 MB). You can leave this page; the drafts appear in the review queue when done.')
+        ? (job.status === 'queued' ? 'Waiting for the video before this one to finish.' : 'This runs on ' + (s.cloud ? 'your cloud server' : 'your computer') + ' and takes roughly as long as the video itself. The first video also downloads the speech model. You can leave this page; the drafts appear in Review when done.')
         : '',
       upError: s.upErr || (job && job.status === 'error' ? job.error : ''),
       canRetry: !!(job && job.status === 'error'),
       retry: function () { self.api('POST', 'api/jobs/' + job.id + '/retry').then(function (j) { self.putJob(j); self.poll(j.id); }); },
       uploadAnother: function () { self.setState({ jobId: null, upErr: '', uploading: null }); },
-      onFile: function (e) { var f = e.target.files && e.target.files[0]; e.target.value = ''; self.uploadFile(f); },
+      onFile: function (e) { var fs = Array.prototype.slice.call(e.target.files || []); e.target.value = ''; self.uploadFiles(fs); },
       onDragOver: function (e) { e.preventDefault(); },
-      onDrop: function (e) { e.preventDefault(); var f = e.dataTransfer.files && e.dataTransfer.files[0]; self.uploadFile(f); },
-      settingsSummary: (function () {
-        var o = self.liveOptions(), parts = [];
-        if (o.make_shorts) parts.push('up to ' + o.shorts + (o.shorts === 1 ? ' short' : ' shorts') + ' of ' + o.min_seconds + ' to ' + o.max_seconds + ' s');
-        if (o.make_longform) parts.push('a trimmed long-form edit');
-        return 'From your setup answers: ' + parts.join(' and ') + (o.captions ? ', with captions.' : ', no captions.');
-      })(),
-      pickerSummary: s.hasKey ? 'Claude picks the moments (key saved in Settings).' : 'No Claude key yet, so a simple picker chooses the moments. Add a key in Settings for smart picks.',
-      goQuestions: function (e) { e.preventDefault(); self.setState({ screen: 'onboard', ob: 1 }); },
+      onDrop: function (e) { e.preventDefault(); self.uploadFiles(e.dataTransfer.files); },
+      summaryChips: summaryChips,
+      pickerSummary: s.hasKey ? 'Claude picks the moments.' : 'No Claude key yet, so a simple picker chooses the moments.',
       startUpload: function () { self.startUpload(); },
       upSteps: STEPS.map(function (label, i) {
-        var at = s.live ? (s.uploading ? 0 : !job ? -1 : job.status === 'done' ? STEPS.length : job.status === 'queued' ? 1 : Math.max(job.step, 1)) : s.up;
         if (s.live && job && !job.options.make_shorts && i === 3) label = 'Cutting shorts (skipped: long-form only)';
         if (s.live && job && !job.options.make_longform && i === 4) label = 'Editing the long-form video (skipped: shorts only)';
         var done = at > i, active = at === i;
-        var state = done ? 'Done' : active ? (s.live && i === 0 ? s.upPct + '%' : job && job.status === 'queued' ? 'Waiting…' : 'Working…') : '';
-        return { label: label, mark: done ? '✓' : '', state: state, ring: done ? '#1F6B35' : active ? '#2448C9' : '#D4D4D8', fill: done ? '#1F6B35' : '#fff', fg: done || active ? '#18181B' : '#71717A' };
+        var vid = job && /video \d+ of \d+/.exec(job.step_label || '');
+        var state = done ? 'Done' : active ? (s.live && i === 0 ? s.upPct + '%' : job && job.status === 'queued' ? 'Waiting…' : vid ? 'Working on ' + vid[0] + '…' : 'Working…') : '';
+        return { label: label, mark: done ? '✓' : '', state: state, cls: done ? 'done' : active ? 'active' : '' };
       }),
       readySummary: s.live
         ? (job && job.drafts ? job.drafts.length + ' drafts ready: ' + job.drafts.filter(function (x) { return x.kind === 'Short'; }).length + ' shorts' + (job.options.make_longform ? ', 1 long-form' : '') + ' (took ' + Math.max(1, Math.round((job.elapsed || 0) / 60)) + ' min)' : '')
         : list.length + ' drafts ready: ' + nShorts + ' shorts, 1 long-form' + (nTeasers ? ', ' + nTeasers + (nTeasers > 1 ? ' teasers' : ' teaser') : ''),
       readyNote: s.live
-        ? (job && job.plan_source === 'heuristic' ? 'Moments were chosen by the simple picker. Add a Claude key in Settings for smarter picks.' : 'Moments and titles were chosen by Claude.')
+        ? (!job ? '' : job.plan_source === 'heuristic' ? 'Moments were chosen by the simple picker. Add a Claude key in Settings → App for smarter picks.'
+          : job.plan_source === 'visual' ? 'No talking found, so moments were picked by movement, scene changes and sound.'
+          : job.plan_source === 'mix' ? 'Talking videos were cut around the speech' + ((job.videos || []).some(function (v) { return v.picker === 'claude'; }) ? ' (Claude picked the moments)' : '') + ((job.videos || []).some(function (v) { return !v.speech; }) ? '; videos without talking by movement, scene changes and sound.' : '.')
+          : 'Moments and titles were chosen by Claude.')
         : 'A notification would tell you this on your phone.',
-      reviewSub: s.live ? (nConn ? 'Watch each draft, fix the title, caption, description and hashtags under Edit text, then approve or discard. Approving uploads it right away to the connected accounts shown on it.' : 'Watch each draft, fix the title and caption, then approve or discard. No accounts are connected yet, so approving only marks a draft; connect them under Connect accounts.') : 'Nothing goes out until you approve it. Approved posts drop into the schedule at the times shown.',
+      reviewSub: s.live ? (nConn ? 'Watch each draft, fix the title, caption, description and hashtags under Edit text, then approve or discard. Approving uploads it right away to the connected accounts shown on it.' : 'Watch each draft, fix the title and caption, then approve or discard. No accounts are connected yet, so approving only marks a draft.') : 'Nothing goes out until you approve it. Approved posts drop into the schedule at the times shown.',
       hasKey: s.hasKey, keyDraft: s.keyDraft,
       pairCode: s.pairCode || '', lanAddr: s.lanAddr || '',
-      where: s.cloud ? 'your cloud server' : 'your computer',
       stayNote: s.cloud ? 'It goes only to your own cloud server.' : 'It stays on this computer.',
       keyNote: s.cloud ? 'The key is saved only on your cloud server.' : "The key is saved only on this computer, in claude_key.txt next to the app. If you already signed in with ant auth login, you don't need a key here.",
       keyStatus: s.hasKey ? 'Claude key saved. New uploads use Claude to pick moments.' : 'No key saved. Uploads use the simple picker.',
-      keyFg: s.hasKey ? '#1F6B35' : '#6B4100',
+      keyCls: s.hasKey ? 'fg-ok' : 'fg-warn',
       onKey: function (e) { self.setState({ keyDraft: e.target.value }); },
       saveKey: function () { self.saveKey(s.keyDraft.trim()); },
       clearKey: function () { self.saveKey(''); },
       drafts: drafts, noDrafts: drafts.length === 0,
       pendingCount: counts.pending, approvedCount: counts.approved, discardedCount: counts.discarded,
+      settingsSub: s.live ? 'Saved on your computer, so the web app and the phone app always match.' : 'Changes are saved in this browser. In the real app they are saved on your computer and shared with the phone app.',
+      setTabs: TABS.map(function (t) { return { label: t[1], on: s.setTab === t[0], pick: function () { self.setState({ setTab: t[0] }); } }; }),
+      setGroups: groups,
+      showSoonLegend: groups.some(function (g) { return g.rows.some(function (r) { return r.soon; }); }),
+      showAppTab: s.setTab === 'app',
+      saveState: s.saveState,
       modes: modes.map(function (m) {
-        var on = s.mode === m.k;
-        return { title: m.title, desc: m.desc, locked: m.locked, on: on, pick: function () { self.setState({ mode: m.k }); }, bd: on ? '#2448C9' : '#E4E4E7', bg: on ? '#EEF2FF' : '#fff', tag: on ? 'Current' : m.locked ? 'Unlocks after 2 weeks' : '', tagFg: on ? '#2448C9' : '#52525B' };
+        var on = st.mode === m.k;
+        return { title: m.title, desc: m.desc, locked: m.locked, on: on, pick: function () { self.setSet({ mode: m.k }); }, tag: on ? 'Current' : m.locked ? 'Unlocks after 2 weeks' : '' };
       }),
-      repostOn: rp.on, repostTrack: rp.track, repostAlign: rp.align, toggleRepost: function () { self.setState({ repost: !s.repost }); },
-      promoOn: pr.on, promoTrack: pr.track, promoAlign: pr.align, togglePromo: function () { self.setState({ promo: !s.promo }); },
-      smartOn: sm.on, smartTrack: sm.track, smartAlign: sm.align, toggleSmart: function () { self.setState({ smart: !s.smart }); },
-      thresholds: this.choice('threshold', ['1.5x', '2x', '3x']).map(function (o) { o.label = o.label + ' your median views'; return o; }),
-      cooldowns: this.choice('cooldown', ['14 days', '30 days', '60 days']),
-      maxReposts: this.choice('maxRe', ['1', '2', '3']).map(function (o) { o.label = o.label + (o.label === '1' ? ' repost' : ' reposts'); return o; }),
-      repostExample: 'Example: if your median short gets 3,100 views, a post needs ' + Math.round(3100 * mult).toLocaleString('en-US') + ' to be reposted.',
-      teaserCounts: this.choice('teasers', ['1', '2', '3']),
-      delays: this.choice('delay', ['Same day', '1 day after', '2 days after']),
-      cta: s.cta, onCta: function (e) { self.setState({ cta: e.target.value }); },
-      promoNote: upDone ? 'Teaser drafts are now in your review queue.' : 'Teaser drafts appear in the review queue after your next upload.'
+      musicName: s.musicName || '',
+      musicStatus: s.musicBusy ? 'Uploading the track…' : s.musicErr ? 'Could not save the track: ' + s.musicErr
+        : s.musicName ? 'Track: ' + s.musicName + (st.music ? '' : ' (music is switched off)') : 'No track yet. Clips without talking keep their own sound.',
+      musicCls: s.musicErr ? 'fg-err' : s.musicName && st.music ? 'fg-ok' : '',
+      musicPick: s.musicName ? 'Choose a different track' : 'Choose a music track',
+      onMusic: function (e) { var f = e.target.files && e.target.files[0]; e.target.value = ''; if (s.live) self.uploadMusic(f); },
+      clearMusic: function () { self.api('DELETE', 'api/music').then(function () { self.setState({ musicName: '' }); }); }
     };
   }
 }

@@ -23,6 +23,14 @@ class Segment:
     words: list[Word]
 
 
+def has_audio(video: Path) -> bool:
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", str(video)],
+        capture_output=True, text=True,
+    ).stdout.strip()
+    return bool(out)
+
+
 def extract_audio(video: Path, wav: Path) -> None:
     subprocess.run(
         ["ffmpeg", "-y", "-loglevel", "error", "-i", str(video), "-vn", "-ac", "1", "-ar", "16000",
@@ -48,10 +56,14 @@ def transcribe(video: Path, workdir: Path, model_size: str = "small", language: 
         raw = json.loads(cache.read_text())
         return [Segment(**{**s, "words": [Word(**w) for w in s["words"]]}) for s in raw]
 
+    wav = workdir / "audio.wav"
+    if not has_audio(video):  # e.g. a screen recording or a clip exported without sound
+        cache.write_text("[]")
+        return []
+    extract_audio(video, wav)
+
     from faster_whisper import WhisperModel
 
-    wav = workdir / "audio.wav"
-    extract_audio(video, wav)
     model = WhisperModel(model_size, device="cpu", compute_type="int8")
     # Pass the samples, not the path: faster-whisper's own decoder (PyAV) breaks with av>=19.
     segs, _info = model.transcribe(load_wav(wav), language=language, word_timestamps=True, vad_filter=True)

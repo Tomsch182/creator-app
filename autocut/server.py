@@ -29,11 +29,13 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
 from . import describe, social
-from .pipeline import Options, run
+from .pipeline import Options, run_many
 
 ROOT = Path(__file__).resolve().parent.parent          # repo folder: index.html, support.js
 LIBRARY = ROOT / "library"
 KEY_FILE = ROOT / "claude_key.txt"
+MUSIC_DIR = LIBRARY / "music"            # one track, put under clips without talking when that option is on
+MAX_FILES = 30                           # videos in one upload
 STATIC = {"/": "index.html", "/index.html": "index.html", "/support.js": "support.js", "/sw.js": "sw.js",
           "/manifest.webmanifest": "manifest.webmanifest", "/icon-192.png": "icon-192.png",
           "/icon-512.png": "icon-512.png"}
@@ -42,6 +44,7 @@ DRAFT_FIELDS = {"status", "title", "caption", "description", "hashtags", "priv"}
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi"}
 
 PAIR_FILE = LIBRARY / "pairing.json"
+SETTINGS_FILE = LIBRARY / "settings.json"   # the app's Settings screen; shared by the web app and the phone app
 VOICE_FILE = LIBRARY / "voice.json"
 # Cloud mode (for a future hosted version): nobody counts as "this computer"; every phone or browser must pair once, with the
 # code from CREATOR_PAIR_CODE.
@@ -150,8 +153,9 @@ def process_job(job_id: str) -> None:
         opts = Options(**job["options"])
         d = LIBRARY / job_id
         update(job_id, status="running", step=1, step_label="Transcribing", started=time.time())
-        result = run(d / job["source"], d, opts,
-                     lambda step, label: update(job_id, step=step, step_label=label), name=job["name"])
+        videos = [(d / s["file"], s["name"]) for s in sources(job)]
+        result = run_many(videos, d, opts, lambda step, label: update(job_id, step=step, step_label=label),
+                          music=music_file())
         for dr in result["drafts"]:
             dr.update(status="pending", priv="")
         update(job_id, step=5, step_label="Writing descriptions and hashtags")
@@ -167,6 +171,16 @@ def process_job(job_id: str) -> None:
         if getattr(e, "stderr", None):
             msg = "ffmpeg failed: " + str(e.stderr).strip()[-400:]
         update(job_id, status="error", error=msg[:500])
+
+
+def sources(job: dict) -> list[dict]:
+    """The job's videos, in order. Jobs from before multi-video uploads have just "source"."""
+    return job.get("sources") or [{"file": job["source"], "name": job["name"], "size": job.get("size", 0)}]
+
+
+def music_file() -> Path | None:
+    files = sorted(MUSIC_DIR.glob("*")) if MUSIC_DIR.exists() else []
+    return files[0] if files else None
 
 
 def _read(f: Path) -> dict:
@@ -316,15 +330,36 @@ def lan_addresses() -> list[str]:
 
 PAIR_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Pair your phone</title>
-<style>body{margin:0;font-family:system-ui,sans-serif;background:#F6F6F3;color:#18181B;display:flex;justify-content:center}
-main{max-width:420px;padding:48px 24px;display:flex;flex-direction:column;gap:16px}h1{margin:0;font-size:26px}
-p{margin:0;color:#52525B;line-height:1.5}input{font-size:28px;letter-spacing:.3em;text-align:center;padding:12px;
-border:1px solid #D4D4D8;border-radius:12px}button{font-size:17px;font-weight:600;padding:14px;border:0;border-radius:12px;
-background:#2448C9;color:#fff}.err{color:#B42318;font-weight:600}</style></head><body><main>
+<style>body{margin:0;font-family:Inter,system-ui,sans-serif;background:#0A0A0F;color:#F4F4F7;display:flex;justify-content:center;
+background-image:radial-gradient(700px 400px at 80%% -10%%,rgba(124,58,237,.25),transparent 60%%)}
+main{max-width:420px;width:100%%;box-sizing:border-box;padding:56px 24px;display:flex;flex-direction:column;gap:16px}h1{margin:0;font-size:28px}
+p{margin:0;color:#A6A6B8;line-height:1.5}input{font-size:28px;letter-spacing:.3em;text-align:center;padding:14px;width:100%%;box-sizing:border-box;
+border:1px solid #34344A;border-radius:14px;background:#13131B;color:#F4F4F7}button{font-size:17px;font-weight:600;padding:15px;border:0;border-radius:14px;
+background:linear-gradient(135deg,#7C3AED,#DB2777);color:#fff}.err{color:#FCA5A5;font-weight:600}</style></head><body><main>
 <h1>Pair this phone</h1>
 <p>Type your <b>pairing code</b>. %(hint)s You only do this once per phone.</p>%(err)s
 <form method="post" action="pair"><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12"
 required autofocus aria-label="Pairing code"><br><br><button style="width:100%%">Pair</button></form></main></body></html>"""
+
+
+def load_settings() -> dict | None:
+    """The Settings screen's choices, or None before they were first saved."""
+    try:
+        data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def save_settings(data) -> dict:
+    if not isinstance(data, dict):
+        raise ValueError("settings must be an object")
+    LIBRARY.mkdir(exist_ok=True)
+    tmp = SETTINGS_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, SETTINGS_FILE)
+    BACKEND.files_written()
+    return data
 
 
 # ---------- HTTP ----------
@@ -435,9 +470,12 @@ class Handler(BaseHTTPRequestHandler):
                                       "pair_code": _pair["code"] if lan else "",
                                       "lan": [f"{ip}:{self.server.server_address[1]}" for ip in lan_addresses()] if lan else [],
                                       "claude_key": bool(os.environ.get("ANTHROPIC_API_KEY")),
+                                      "multi": MAX_FILES, "music": music_file().name if music_file() else "",
                                       "voice": load_voice()})
             if path == "/api/jobs":
                 return self.send_json({"jobs": all_jobs()})
+            if path == "/api/settings":
+                return self.send_json({"settings": load_settings()})
             if path == "/api/social":
                 st = social.status()
                 st["redirects"] = {p: social.redirect_uri(p, PORT) for p in social.PLATFORMS}
@@ -542,13 +580,16 @@ class Handler(BaseHTTPRequestHandler):
             m = re.fullmatch(r"/api/uploads/([^/]+)/done", path)
             if m:
                 job = load(m.group(1))
-                f = LIBRARY / job["id"] / job["source"]
-                size = f.stat().st_size if f.exists() else 0
                 if job.get("status") != "uploading":
                     return self.send_json(job)
-                if job.get("size") and size != job["size"]:
-                    return self.fail(400, f"upload incomplete ({size} of {job['size']} bytes)")
-                return self.finish_upload(job, size)
+                total = 0
+                for s in sources(job):
+                    f = LIBRARY / job["id"] / s["file"]
+                    size = f.stat().st_size if f.exists() else 0
+                    if s.get("size") and size != s["size"]:
+                        return self.fail(400, f"upload of {s['name']} incomplete ({size} of {s['size']} bytes)")
+                    total += size
+                return self.finish_upload(job, total)
             m = re.fullmatch(r"/api/jobs/([^/]+)/drafts/([^/]+)", path)
             if m:
                 return self.edit_draft(m.group(1), m.group(2))
@@ -586,6 +627,8 @@ class Handler(BaseHTTPRequestHandler):
                 job = update(m.group(1), status="queued", step=0, step_label="Waiting", error="")
                 BACKEND.enqueue(job["id"])
                 return self.send_json(job)
+            if path == "/api/settings":
+                return self.send_json({"settings": save_settings(self.read_json())})
             if path == "/api/key":
                 key = str(self.read_json().get("key", "")).strip()
                 KEY_FILE.write_text(key, encoding="utf-8")
@@ -609,6 +652,8 @@ class Handler(BaseHTTPRequestHandler):
             m = re.fullmatch(r"/api/uploads/([^/]+)", path)
             if m:
                 return self.upload_chunk(m.group(1))
+            if path == "/api/music":
+                return self.put_music()
             self.fail(404, "not found")
         except KeyError:
             self.fail(404, "not found")
@@ -618,6 +663,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_DELETE(self):
         if not self.guard(urlparse(self.path).path):
             return
+        if urlparse(self.path).path == "/api/music":
+            shutil.rmtree(MUSIC_DIR, ignore_errors=True)
+            return self.send_json({"music": ""})
         m = re.fullmatch(r"/api/jobs/([^/]+)", urlparse(self.path).path)
         try:
             if not m:
@@ -640,17 +688,34 @@ class Handler(BaseHTTPRequestHandler):
         if size <= 0:
             BACKEND.delete(job["id"])
             return self.fail(411, "empty upload")
+        if len(sources(job)) > 1:
+            BACKEND.delete(job["id"])
+            return self.fail(400, "send several videos piece by piece (api/uploads)")
         if not self.receive(LIBRARY / job["id"] / job["source"], 0, size):
             shutil.rmtree(LIBRARY / job["id"], ignore_errors=True)
             return self.fail(400, "upload was cut off")
         self.finish_upload(job, size)
 
     def new_job(self, status="queued") -> dict | None:
-        name = Path(unquote(self.headers.get("X-Filename") or "upload.mp4")).name
-        ext = Path(name).suffix.lower()
-        if ext not in VIDEO_EXT:
-            self.fail(400, f"Not a video file I can read ({ext or 'no extension'}). Use MP4 or MOV.")
+        # Several videos in one job: X-Files lists them ([{"name", "size"}, ...]); pieces then say ?part=N.
+        try:
+            files = json.loads(unquote(self.headers.get("X-Files") or "null"))
+            files = [{"name": Path(str(f["name"])).name, "size": int(f.get("size") or 0)} for f in files] if files else None
+        except (TypeError, ValueError, KeyError):
+            self.fail(400, "bad file list")
             return None
+        if files is None:
+            files = [{"name": Path(unquote(self.headers.get("X-Filename") or "upload.mp4")).name,
+                      "size": int(self.headers.get("X-Size") or 0)}]
+        if len(files) > MAX_FILES:
+            self.fail(400, f"Up to {MAX_FILES} videos at once, please.")
+            return None
+        for f in files:
+            ext = Path(f["name"]).suffix.lower()
+            if ext not in VIDEO_EXT:
+                self.fail(400, f"{f['name']} is not a video file I can read ({ext or 'no extension'}). Use MP4 or MOV.")
+                return None
+        name = files[0]["name"] if len(files) == 1 else f"{len(files)} videos"
         try:
             opts = Options(**json.loads(unquote(self.headers.get("X-Options") or "{}")))
         except (TypeError, ValueError) as e:
@@ -658,10 +723,17 @@ class Handler(BaseHTTPRequestHandler):
             return None
         job_id = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
         (LIBRARY / job_id).mkdir(parents=True)
-        job = {"id": job_id, "name": name, "size": int(self.headers.get("X-Size") or 0), "created": time.time(),
-               "source": "source" + ext, "options": opts.__dict__, "status": status, "step": 0,
+        if len(files) == 1:
+            srcs = [dict(files[0], file="source" + Path(files[0]["name"]).suffix.lower())]
+        else:
+            srcs = [dict(f, file=f"source_{i:02d}{Path(f['name']).suffix.lower()}") for i, f in enumerate(files, 1)]
+        job = {"id": job_id, "name": name, "size": sum(f["size"] for f in files), "created": time.time(),
+               "source": srcs[0]["file"], "options": opts.__dict__, "status": status, "step": 0,
                "step_label": "Uploading" if status == "uploading" else "Waiting", "error": "", "drafts": []}
-        (LIBRARY / job_id / job["source"]).touch()
+        if len(srcs) > 1:
+            job["sources"] = srcs
+        for s in srcs:
+            (LIBRARY / job_id / s["file"]).touch()
         with _lock:
             save(job)
         return job
@@ -692,15 +764,40 @@ class Handler(BaseHTTPRequestHandler):
         job = load(job_id)
         if job.get("status") != "uploading":
             return self.fail(409, "upload already finished")
-        f = LIBRARY / job_id / job["source"]
+        q = parse_qs(urlparse(self.path).query)
+        part = int((q.get("part") or ["0"])[0])
+        srcs = sources(job)
+        if not 0 <= part < len(srcs):
+            return self.fail(400, "no such part")
+        f = LIBRARY / job_id / srcs[part]["file"]
         have = f.stat().st_size if f.exists() else 0
-        offset = int((parse_qs(urlparse(self.path).query).get("offset") or ["0"])[0])
+        offset = int((q.get("offset") or ["0"])[0])
         n = int(self.headers.get("Content-Length") or 0)
         if offset > have or n <= 0 or n > 64 << 20:
             return self.send_json({"error": "bad piece", "size": have}, 409)
         ok = self.receive(f, offset, n)
         self.send_json({"size": f.stat().st_size} if ok else {"error": "piece was cut off", "size": offset},
                        200 if ok else 400)
+
+    def put_music(self):
+        """PUT /api/music (whole file, X-Filename): the one music track. Replaces the old one."""
+        name = Path(unquote(self.headers.get("X-Filename") or "")).name
+        ext = Path(name).suffix.lower()
+        if ext not in {".mp3", ".m4a", ".aac", ".wav", ".ogg", ".flac"}:
+            return self.fail(400, "Pick an MP3, M4A, WAV, OGG or FLAC file.")
+        n = int(self.headers.get("Content-Length") or 0)
+        if n <= 0 or n > 200 << 20:
+            return self.fail(400, "Music file must be under 200 MB.")
+        safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", Path(name).stem)[:60] or "music"
+        tmp = LIBRARY / "music.part"
+        if not self.receive(tmp, 0, n):
+            tmp.unlink(missing_ok=True)
+            return self.fail(400, "upload was cut off")
+        shutil.rmtree(MUSIC_DIR, ignore_errors=True)
+        MUSIC_DIR.mkdir(parents=True)
+        os.replace(tmp, MUSIC_DIR / (safe + ext))
+        BACKEND.files_written()
+        self.send_json({"music": safe + ext})
 
     def publish(self, job_id, draft_id):
         wanted = self.read_json().get("platforms") or []
