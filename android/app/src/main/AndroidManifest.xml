@@ -9,7 +9,7 @@
         android:label="Creator App"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="true"
         android:allowBackup="false">
         <!-- Cleartext (http) is needed because the app talks to your own computer on your home Wi-Fi. -->

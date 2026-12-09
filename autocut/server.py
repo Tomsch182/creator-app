@@ -44,6 +44,7 @@ DRAFT_FIELDS = {"status", "title", "caption", "priv"}
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi"}
 
 PAIR_FILE = LIBRARY / "pairing.json"
+SETTINGS_FILE = LIBRARY / "settings.json"   # the app's Settings screen; shared by the web app and the phone app
 # Cloud mode (for a future hosted version): nobody counts as "this computer"; every phone or browser must pair once, with the
 # code from CREATOR_PAIR_CODE.
 CLOUD = os.environ.get("CREATOR_CLOUD") == "1"
@@ -274,15 +275,36 @@ def lan_addresses() -> list[str]:
 
 PAIR_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Pair your phone</title>
-<style>body{margin:0;font-family:system-ui,sans-serif;background:#F6F6F3;color:#18181B;display:flex;justify-content:center}
-main{max-width:420px;padding:48px 24px;display:flex;flex-direction:column;gap:16px}h1{margin:0;font-size:26px}
-p{margin:0;color:#52525B;line-height:1.5}input{font-size:28px;letter-spacing:.3em;text-align:center;padding:12px;
-border:1px solid #D4D4D8;border-radius:12px}button{font-size:17px;font-weight:600;padding:14px;border:0;border-radius:12px;
-background:#2448C9;color:#fff}.err{color:#B42318;font-weight:600}</style></head><body><main>
+<style>body{margin:0;font-family:Inter,system-ui,sans-serif;background:#0A0A0F;color:#F4F4F7;display:flex;justify-content:center;
+background-image:radial-gradient(700px 400px at 80%% -10%%,rgba(124,58,237,.25),transparent 60%%)}
+main{max-width:420px;width:100%%;box-sizing:border-box;padding:56px 24px;display:flex;flex-direction:column;gap:16px}h1{margin:0;font-size:28px}
+p{margin:0;color:#A6A6B8;line-height:1.5}input{font-size:28px;letter-spacing:.3em;text-align:center;padding:14px;width:100%%;box-sizing:border-box;
+border:1px solid #34344A;border-radius:14px;background:#13131B;color:#F4F4F7}button{font-size:17px;font-weight:600;padding:15px;border:0;border-radius:14px;
+background:linear-gradient(135deg,#7C3AED,#DB2777);color:#fff}.err{color:#FCA5A5;font-weight:600}</style></head><body><main>
 <h1>Pair this phone</h1>
 <p>Type your <b>pairing code</b>. %(hint)s You only do this once per phone.</p>%(err)s
 <form method="post" action="pair"><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12"
 required autofocus aria-label="Pairing code"><br><br><button style="width:100%%">Pair</button></form></main></body></html>"""
+
+
+def load_settings() -> dict | None:
+    """The Settings screen's choices, or None before they were first saved."""
+    try:
+        data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def save_settings(data) -> dict:
+    if not isinstance(data, dict):
+        raise ValueError("settings must be an object")
+    LIBRARY.mkdir(exist_ok=True)
+    tmp = SETTINGS_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, SETTINGS_FILE)
+    BACKEND.files_written()
+    return data
 
 
 # ---------- HTTP ----------
@@ -396,6 +418,8 @@ class Handler(BaseHTTPRequestHandler):
                                       "multi": MAX_FILES, "music": music_file().name if music_file() else ""})
             if path == "/api/jobs":
                 return self.send_json({"jobs": all_jobs()})
+            if path == "/api/settings":
+                return self.send_json({"settings": load_settings()})
             if path == "/api/social":
                 st = social.status()
                 st["redirects"] = {p: social.redirect_uri(p, PORT) for p in social.PLATFORMS}
@@ -537,6 +561,8 @@ class Handler(BaseHTTPRequestHandler):
                 job = update(m.group(1), status="queued", step=0, step_label="Waiting", error="")
                 BACKEND.enqueue(job["id"])
                 return self.send_json(job)
+            if path == "/api/settings":
+                return self.send_json({"settings": save_settings(self.read_json())})
             if path == "/api/key":
                 key = str(self.read_json().get("key", "")).strip()
                 KEY_FILE.write_text(key, encoding="utf-8")

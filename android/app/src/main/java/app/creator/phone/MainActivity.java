@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
@@ -73,11 +74,12 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
         // Uploads stop if the phone locks, so keep the screen on while the app is open.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        getWindow().setStatusBarColor(Color.parseColor("#18181B"));
+        getWindow().setStatusBarColor(Color.parseColor("#0A0A0F"));
+        getWindow().setNavigationBarColor(Color.parseColor("#0A0A0F"));
         prefs = getSharedPreferences("creator", MODE_PRIVATE);
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#F6F6F3"));
+        root.setBackgroundColor(Color.parseColor("#0A0A0F"));
         web = new WebView(this);
         setUpWeb();
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
@@ -324,7 +326,7 @@ public class MainActivity extends Activity {
         status = new LinearLayout(this);
         status.setOrientation(LinearLayout.VERTICAL);
         status.setGravity(Gravity.CENTER_HORIZONTAL);
-        status.setBackgroundColor(Color.parseColor("#F6F6F3"));
+        status.setBackgroundColor(Color.parseColor("#0A0A0F"));
         int pad = dp(28);
         status.setPadding(pad, dp(72), pad, pad);
         status.setClickable(true);
@@ -332,7 +334,7 @@ public class MainActivity extends Activity {
         TextView brand = new TextView(this);
         brand.setText("Creator App");
         brand.setTextSize(16);
-        brand.setTextColor(Color.parseColor("#52525B"));
+        brand.setTextColor(Color.parseColor("#C4B5FD"));
         brand.setTypeface(Typeface.DEFAULT_BOLD);
         status.addView(brand);
 
@@ -343,7 +345,7 @@ public class MainActivity extends Activity {
 
         statusTitle = new TextView(this);
         statusTitle.setTextSize(24);
-        statusTitle.setTextColor(Color.parseColor("#18181B"));
+        statusTitle.setTextColor(Color.parseColor("#F4F4F7"));
         statusTitle.setTypeface(Typeface.DEFAULT_BOLD);
         statusTitle.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, -2);
@@ -352,7 +354,7 @@ public class MainActivity extends Activity {
 
         statusText = new TextView(this);
         statusText.setTextSize(16);
-        statusText.setTextColor(Color.parseColor("#3F3F46"));
+        statusText.setTextColor(Color.parseColor("#A6A6B8"));
         statusText.setLineSpacing(0, 1.25f);
         LinearLayout.LayoutParams xp = new LinearLayout.LayoutParams(-1, -2);
         xp.topMargin = dp(14);
@@ -373,8 +375,15 @@ public class MainActivity extends Activity {
         b.setText(label);
         b.setAllCaps(false);
         b.setTextSize(16);
-        b.setTextColor(primary ? Color.WHITE : Color.parseColor("#2448C9"));
-        b.setBackgroundColor(primary ? Color.parseColor("#2448C9") : Color.TRANSPARENT);
+        b.setTextColor(primary ? Color.WHITE : Color.parseColor("#C4B5FD"));
+        if (primary) {
+            GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    new int[] { Color.parseColor("#7C3AED"), Color.parseColor("#DB2777") });
+            g.setCornerRadius(dp(14));
+            b.setBackground(g);
+        } else {
+            b.setBackgroundColor(Color.TRANSPARENT);
+        }
         b.setOnClickListener(onClick);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
         lp.topMargin = dp(10);
