@@ -221,7 +221,8 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
             render_longform(src.video, src.keep, out / "longform.mp4", src.work)
         else:
             # GUESS: the compilation takes the shape most of the videos have; the others get black bars.
-            upright = sum(s.height > s.width for s in sources) > total / 2
+            # Weighted by length, so a long landscape video isn't squeezed into an upright edit by two short clips.
+            upright = sum(s.duration for s in sources if s.height > s.width) > sum(s.duration for s in sources) / 2
             size = (1080, 1920) if upright else (1920, 1080)
             parts = []
             for i, src in enumerate(sources, 1):
@@ -248,7 +249,7 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
             "source": ", ".join(s.name for s in sources), "picker": "mix" if multi else first.plan_source,
             "title": title,
             "caption": (f"{total} videos joined. " if multi else "")
-                       + f"Cut from {raw / 60:.1f} min of raw footage to {kept / 60:.1f} min "
+                       + f"Cut from {_mins(raw)} of raw footage to {_mins(kept)} "
                        f"({100 * (1 - kept / raw):.0f}% removed: {' and '.join(what)}).",
             "reason": "",
         })
@@ -259,6 +260,10 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
             "videos": [{"name": s.name, "seconds": round(s.duration, 1), "speech": s.speech,
                         "picker": s.plan_source} for s in sources],
             "elapsed": round(time.time() - t0), "drafts": drafts}
+
+
+def _mins(sec: float) -> str:
+    return f"{sec:.0f} s" if sec < 90 else f"{sec / 60:.1f} min"
 
 
 def _with_music(video: Path, music: Path) -> None:

@@ -117,12 +117,21 @@ def vertical_filter(video: Path, start: float, end: float, faces: bool = True) -
         cx = face_center_x(video, start, end, width) if faces else width / 2
         x = int(min(max(cx - crop_w / 2, 0), width - crop_w))
         return f"crop={crop_w}:{height}:{x}:0,scale=1080:1920,setsar=1"
-    return "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1"
+    return fit(1080, 1920)
+
+
+def fit(w: int, h: int) -> str:
+    """Fit the picture inside w x h. If its shape differs, fill the bars with a blurred, zoomed copy of itself
+    instead of black (an upright phone clip inside a landscape edit, or the other way round)."""
+    return (f"split[fg][bg];[bg]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},boxblur=30:2[bg2];"
+            f"[fg]scale={w}:{h}:force_original_aspect_ratio=decrease[fg2];"
+            f"[bg2][fg2]overlay=(W-w)/2:(H-h)/2,setsar=1")
 
 
 def render_short(video: Path, clip: Clip, segments: list[Segment], out: Path, captions: bool = True) -> None:
     start, end = max(clip.start - 0.1, 0), clip.end + 0.3
-    vf = vertical_filter(video, start, end)
+    # Variable-rate phone footage can report 120 fps; output at the clip's average rate (24..60) instead.
+    vf = vertical_filter(video, start, end) + f",fps={frame_rate(video)}"
     if captions and segments:
         ass = out.with_suffix(".ass")
         write_captions(words_in(segments, start, end), start, ass)
@@ -144,7 +153,7 @@ def render_piece(video: Path, start: float, end: float, out: Path, size: tuple[i
     if h > w:
         vf = vertical_filter(video, start, end)
     else:
-        vf = f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1"
+        vf = fit(w, h)
     vf += f",fps={fps}"
     if captions_ass is not None:
         vf += f",ass={captions_ass.name}"
@@ -231,7 +240,7 @@ def render_longform(video: Path, intervals: list[tuple[float, float]], out: Path
     post = ""
     if size:
         w, h = size
-        post = f",scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1"
+        post = "," + fit(w, h).replace("[bg]", "[lbg]").replace("[fg]", "[lfg]").replace("[bg2]", "[lbg2]").replace("[fg2]", "[lfg2]")
     head = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(Path(video).resolve())]
     if has_audio(video):
         audio = f"[0:a]aselect='{expr}',asetpts=N/SR/TB,aresample=48000[a]"
