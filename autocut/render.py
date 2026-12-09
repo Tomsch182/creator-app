@@ -173,6 +173,45 @@ def _run_encode(head: list[str], graph: str, maps: list[str], out: Path, script:
 HWDEC = ["-hwaccel", "cuda"]
 
 
+def analysis_frames(video: Path, seek: list[str], vf: str, pix_fmt: str) -> bytes:
+    """Small raw frames for analysis (faces, motion). Decoded on the NVIDIA card when there is one: 4K phone HEVC
+    is the slow part here, not the analysis."""
+    tail = seek + ["-i", str(video), "-an", "-vf", vf, "-pix_fmt", pix_fmt, "-f", "rawvideo", "-"]
+    if gpu_encoder():
+        r = subprocess.run(["ffmpeg", "-v", "error"] + HWDEC + tail, capture_output=True)
+        if r.returncode == 0 and r.stdout:
+            return r.stdout
+    return subprocess.run(["ffmpeg", "-v", "error"] + tail, capture_output=True).stdout
+
+
+def concat_copy(pieces: list[Path], out: Path, workdir: Path) -> bool:
+    """Join pieces without re-encoding when they all share the same format (size, frame rate, codec settings).
+    Returns False (and leaves no output) when they don't, so the caller re-encodes."""
+    def sig(p: Path):
+        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
+                            "stream=codec_name,profile,width,height,r_frame_rate,pix_fmt,sample_rate,channels",
+                            "-of", "json", str(p)], capture_output=True, text=True)
+        try:
+            return json.dumps(sorted(json.loads(r.stdout)["streams"], key=lambda x: x.get("codec_name", "")),
+                              sort_keys=True)
+        except (ValueError, KeyError):
+            return None
+    sigs = {sig(p) for p in pieces}
+    if len(sigs) != 1 or None in sigs:
+        return False
+    lst = workdir / f"{out.stem}_list.txt"
+    lst.write_text("".join(f"file '{p.resolve().as_posix()}'\n" for p in pieces), encoding="utf-8")
+    r = _ff(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst.resolve()),
+             "-c", "copy", "-movflags", "+faststart", str(out.resolve())], capture_output=True, text=True)
+    if r.returncode:
+        try:
+            out.unlink()
+        except OSError:
+            pass
+        return False
+    return True
+
+
 def _no_hwaccel(head: list[str]) -> list[str]:
     out, i = [], 0
     while i < len(head):
@@ -264,11 +303,8 @@ def face_track(video: Path, start: float, end: float, per_second: float = 4.0) -
     aw = 320 if W <= H else 480
     ah = int(round(aw * H / W / 2) * 2)
     start = max(start, 0.0)
-    raw = subprocess.run(
-        ["ffmpeg", "-v", "error", "-ss", f"{start:.3f}", "-to", f"{end:.3f}", "-i", str(video), "-an",
-         "-vf", f"fps={per_second},scale={aw}:{ah}", "-pix_fmt", "bgr24", "-f", "rawvideo", "-"],
-        capture_output=True,
-    ).stdout
+    raw = analysis_frames(video, ["-ss", f"{start:.3f}", "-to", f"{end:.3f}"],
+                          f"fps={per_second},scale={aw}:{ah}", "bgr24")
     fsize = aw * ah * 3
     n = len(raw) // fsize
     if n == 0:
@@ -601,7 +637,7 @@ def render_photo(photo: Path, seconds: float, out: Path, size: tuple[int, int], 
         cmd += ["-f", "lavfi", "-t", f"{n / fps:.3f}", "-i", "anullsrc=r=48000:cl=stereo"]
     cmd += ["-vf", vf, "-frames:v", str(n)]
     if sound:
-        cmd += ["-map", "0:v", "-map", "1:a"] + encode_args(False)
+        cmd += ["-map", "0:v", "-map", "1:a", "-r", str(fps)] + encode_args()
     else:
         cmd += ["-an"] + X264 + ["-pix_fmt", "yuv420p"]
     _ff(cmd + [str(out.resolve())], check=True, capture_output=True, text=True)
@@ -729,6 +765,8 @@ def join(pieces: list[Path], out: Path, workdir: Path) -> None:
     """Join normalised pieces end to end (re-encoded, so the joins stay in sync)."""
     if len(pieces) == 1:
         os.replace(pieces[0], out)
+        return
+    if concat_copy(pieces, out, workdir):
         return
     graph = "".join(f"[{i}:v][{i}:a]" for i in range(len(pieces))) + f"concat=n={len(pieces)}:v=1:a=1[v][a]"
     head = ["ffmpeg", "-y", "-loglevel", "error"]

@@ -290,7 +290,9 @@ def workers() -> int:
     if os.environ.get("CREATOR_APP_WORKERS"):
         return max(1, int(os.environ["CREATOR_APP_WORKERS"]))
     cpus = os.cpu_count() or 4
-    return 3 if gpu_encoder() else (2 if cpus >= 8 else 1)
+    # 4K phone footage spends most of its time in cropping and scaling on the processor, which a single ffmpeg
+    # doesn't spread over many cores; several renders side by side use a 12-core CPU much better.
+    return max(1, min(6, cpus // 4)) if gpu_encoder() else (max(1, min(4, cpus // 6)) if cpus >= 8 else 1)
 
 
 def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
@@ -298,6 +300,7 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
     """videos: (file, original name) in the order they should appear; photos may be among them. Returns a manifest:
     {plan_source, duration, drafts: [...]}. Also writes out/plan.json."""
     t0 = time.time()
+    timings: dict[str, float] = {}
     music = music if (opts.music and music and music.is_file()) else None
     (out / ".work").mkdir(parents=True, exist_ok=True)
 
@@ -330,13 +333,32 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
                                                             "one time only)", f))
         sources.append(Source(video, name, duration, w, h, work, segs, order=order))
 
+    timings["transcribe"] = round(time.time() - t0, 1)
     n = opts.shorts if opts.make_shorts else 0
-    for i, src in enumerate(sources, 1):
-        # One video is one Claude answer with nothing to measure: no fraction, so the app estimates from time.
-        progress(2, _label("Finding the strongest moments", i, total), (i - 1) / total if total > 1 else None)
+
+    # Face paths are needed by every render; work them out (decoding on the graphics card) while Claude reads the
+    # transcripts, rather than one after the other.
+    pool = ThreadPoolExecutor(max_workers=max(workers(), 2))
+    tracks = [pool.submit(src.track) for src in sources
+              if opts.framing == "face" or (opts.make_longform and opts.zoom_cuts and src.speech)]
+
+    t1 = time.time()
+    done_n = [0]
+    plock = threading.Lock()
+    label2 = "Finding the strongest moments" + (f" in {total} videos" if total > 1 else "")
+    progress(2, label2, 0.0 if total > 1 else None)
+
+    def pick(src: Source):
         analyse(src, opts, n, photos)
-        if total > 1:
-            progress(2, _label("Finding the strongest moments", i, total), i / total)
+        with plock:
+            done_n[0] += 1
+            if total > 1:
+                progress(2, label2, done_n[0] / total)
+
+    with ThreadPoolExecutor(max_workers=min(total, 6)) as apool:   # Claude calls run side by side
+        for f in [apool.submit(pick, s) for s in sources]:
+            f.result()
+    timings["pick"] = round(time.time() - t1, 1)
     (out / "plan.json").write_text(json.dumps([
         {"name": s.name, "speech": s.speech, "picker": s.plan_source, "keep": s.keep,
          "note": s.plan.note if s.plan else "",
@@ -347,36 +369,28 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
 
     style = CaptionStyle(opts.cap_style, opts.cap_pos, int(opts.cap_words or 3), opts.cap_color)
     vert = (1080, 1920)
-    drafts = []
     picks = pick_round_robin(sources, n)
     reel = (total + len(photos) > 1) and n and opts.combine and (total > 1 or photos)
-    jobs = len(picks) + (1 if reel else 0) or 1   # the reel counts as one more short
-    done = [0.0] * jobs
-    plock = threading.Lock()
 
-    def bump(k: int, f: float, what: str | None = None) -> None:
-        # Shorts are cut in parallel, so one steady label for all of them rather than labels flipping between shorts.
-        with plock:
-            done[k] = f
-            finished = sum(1 for i, x in enumerate(done[:len(picks)]) if x >= 1.0)
-            label = what or (f"Cutting {len(picks)} shorts at once ({finished} done)" if len(picks) > 1 and workers() > 1
-                             else f"Cutting short {min(finished + 1, len(picks))} of {len(picks)}")
-            progress(3, label, sum(done) / jobs)
+    # Everything that gets rendered goes into one queue: shorts, reel pieces and long-form parts are cut side by side
+    # (longest first), then the reel and the long-form are joined.
+    tasks: list[tuple[float, Callable[[], object]]] = []
+    t2 = time.time()
+    for f in tracks:
+        f.result()
+    timings["faces"] = round(time.time() - t1, 1)
 
-    progress(3, "Cutting shorts and reframing to 9:16", 0.0)
-
-    def cut_short(i: int, src: Source, clip: Clip) -> dict:
+    def short_task(i: int, src: Source, clip: Clip):
         fname = f"short_{i:02d}_{slug(clip.title)}.mp4"
         dest = out / fname
         spans = clip.spans
         framing = opts.framing
         track = None
         zooms = None
-        if src.speech or framing == "face":
-            if framing != "center" and framing != "fit":
-                track = src.track()
-                if not track.found:
-                    framing = "center"
+        if framing == "face":
+            track = src.track()
+            if not track.found:
+                framing = "center"
         if src.speech and opts.zoom_cuts and len(spans) > 1:
             zooms = punch_ins(spans)
         ass = None
@@ -386,12 +400,10 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
             words = edit_words([w for s in src.segments for w in s.words], spans) if opts.captions and src.speech else []
             write_captions(words, None, ass, style=style, hook=hook, size=vert)
         cut = _cutaways(clip.photos, spans, photos, src.work, vert, cover=True)
-        with reporting(lambda f: bump(i - 1, f), clip.seconds):
-            render_edit(src.video, spans, dest, vert, framing=framing, zooms=zooms, track=track, ass=ass,
-                        cutaways=cut, workdir=src.work)
+        render_edit(src.video, spans, dest, vert, framing=framing, zooms=zooms, track=track, ass=ass,
+                    cutaways=cut, workdir=src.work)
         if music and not src.speech:
             _with_music(dest, music)
-        bump(i - 1, 1.0)
         return {
             "id": f"s{i}", "kind": "Short", "file": fname, "seconds": round(clip.seconds, 1),
             "start": round(clip.start, 2), "end": round(clip.end, 2), "source": src.name,
@@ -401,25 +413,28 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
             "photos": len(cut),
         }
 
-    if picks:
-        with ThreadPoolExecutor(max_workers=min(workers(), len(picks))) as pool:
-            futures = [pool.submit(cut_short, i, src, clip) for i, (src, clip) in enumerate(picks, 1)]
-            drafts.extend(f.result() for f in futures)
+    short_futs = []
+    for i, (src, clip) in enumerate(picks, 1):
+        short_futs.append((clip.seconds, lambda i=i, src=src, clip=clip: short_task(i, src, clip)))
+    tasks += short_futs
 
+    reel_items: list = []
+    reel_pieces: list[Path] = []
+    bites = []
     if reel:
-        k_reel = jobs - 1
-        bump(k_reel, 0.0, "Making a highlight reel from all videos")
         bites = reel_bites(sources, opts.max_seconds)
         items: list[tuple[int, object]] = [(s.order, (s, sp)) for s, sp in bites] + [(p.order, p) for p in photos]
         items.sort(key=lambda x: x[0])
         if len(items) >= 2:
-            pieces = []
+            reel_items = items
             for k, (_, it) in enumerate(items):
                 piece = out / ".work" / f"reel_{k:02d}.mp4"
-                bump(k_reel, k / len(items), "Making a highlight reel from all videos")
-                if isinstance(it, Photo):
-                    render_photo(it.path, 2.5, piece, vert, cover=True, sound=True, k=k)
-                else:
+                reel_pieces.append(piece)
+
+                def reel_task(k=k, it=it, piece=piece):
+                    if isinstance(it, Photo):
+                        render_photo(it.path, 2.5, piece, vert, cover=True, sound=True, k=k)
+                        return
                     src, sp = it
                     ass = None
                     if opts.captions and src.speech:
@@ -432,35 +447,69 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
                         framing = "center"
                     render_edit(src.video, sp, piece, vert, framing=framing, track=track, ass=ass, fps=30,
                                 workdir=out / ".work")
-                pieces.append(piece)
-            join(pieces, out / "reel.mp4", out / ".work")
-            if music and not any(s.speech for s, _ in bites):
-                _with_music(out / "reel.mp4", music)
-            secs = sum(b - a for _, sp in bites for a, b in sp) + 2.5 * len(photos)
-            names = [it.name if isinstance(it, Photo) else it[0].name for _, it in items]
-            drafts.append({
-                "id": "reel", "kind": "Short", "file": "reel.mp4", "seconds": round(secs, 1),
-                "source": ", ".join(names), "picker": "mix",
-                "title": f"Highlights from {len(items)} clips",
-                "caption": "", "reason": f"{len(items)} moments, one from each video and photo, in upload order",
-            })
-        bump(k_reel, 1.0, "Making a highlight reel from all videos")
+                secs = 2.5 if isinstance(it, Photo) else sum(b - a for a, b in it[1])
+                tasks.append((secs, reel_task))
 
-    if opts.make_longform:
-        drafts.append(_longform(sources, photos, out, opts, progress, music))
+    long_plan = _longform_plan(sources, photos, out, opts) if opts.make_longform else None
+    if long_plan:
+        tasks += long_plan["tasks"]
+
+    # Progress over all rendering, weighted by seconds of video each task makes.
+    weights = [max(w, 0.5) for w, _ in tasks]
+    done = [0.0] * len(tasks)
+    label3 = "Cutting shorts and reframing to 9:16" if not long_plan else "Cutting shorts and the long-form video"
+
+    def run_task(k: int):
+        w, fn = tasks[k]
+        def bump(f):
+            with plock:
+                done[k] = f
+                progress(3, label3, sum(d * x for d, x in zip(done, weights)) / sum(weights))
+        with reporting(bump, w):
+            r = fn()
+        bump(1.0)
+        return r
+
+    progress(3, label3, 0.0)
+    order = sorted(range(len(tasks)), key=lambda k: -tasks[k][0])
+    futs = {k: pool.submit(run_task, k) for k in order}
+    results = {k: f.result() for k, f in futs.items()}
+    pool.shutdown()
+    drafts = [results[k] for k in range(len(short_futs))]
+    timings["render"] = round(time.time() - t2, 1)
+
+    t3 = time.time()
+    if reel_items:
+        progress(4, "Joining the highlight reel", None)
+        join(reel_pieces, out / "reel.mp4", out / ".work")
+        if music and not any(s.speech for s, _ in bites):
+            _with_music(out / "reel.mp4", music)
+        secs = sum(b - a for _, sp in bites for a, b in sp) + 2.5 * len(photos)
+        names = [it.name if isinstance(it, Photo) else it[0].name for _, it in reel_items]
+        drafts.append({
+            "id": "reel", "kind": "Short", "file": "reel.mp4", "seconds": round(secs, 1),
+            "source": ", ".join(names), "picker": "mix",
+            "title": f"Highlights from {len(reel_items)} clips",
+            "caption": "", "reason": f"{len(reel_items)} moments, one from each video and photo, in upload order",
+        })
+    if long_plan:
+        drafts.append(_longform_finish(long_plan, sources, photos, out, progress, music))
+    timings["join"] = round(time.time() - t3, 1)
 
     pickers = {s.plan_source for s in sources}
     plan_source = pickers.pop() if len(pickers) == 1 else "mix"
+    timings["total"] = round(time.time() - t0, 1)
+    print("Timings (s):", timings)
     return {"plan_source": plan_source, "duration": round(sum(s.duration for s in sources), 1),
             "videos": [{"name": s.name, "seconds": round(s.duration, 1), "speech": s.speech,
                         "picker": s.plan_source} for s in sources] + [{"name": p.name, "photo": True} for p in photos],
-            "elapsed": round(time.time() - t0), "drafts": drafts}
+            "elapsed": round(time.time() - t0), "timings": timings, "drafts": drafts}
 
 
-def _longform(sources: list[Source], photos: list[Photo], out: Path, opts: Options, progress, music) -> dict:
+def _longform_plan(sources: list[Source], photos: list[Photo], out: Path, opts: Options) -> dict:
+    """Decide the long-form edit and return its render tasks (run in the shared queue) plus what finishing needs."""
     total = len(sources)
     single = total == 1
-    progress(4, "Editing the long-form video", 0.0)
     if single:
         size = longform_size(sources[0].video)
     else:
@@ -469,10 +518,9 @@ def _longform(sources: list[Source], photos: list[Photo], out: Path, opts: Optio
         upright = sum(s.duration for s in sources if s.height > s.width) > sum(s.duration for s in sources) / 2
         size = (1080, 1920) if upright else (1920, 1080)
     parts: list[tuple[int, Path]] = []
+    tasks: list = []
     chapters = ""
-    steps = total + (0 if single else 1)
     for i, src in enumerate(sources, 1):
-        label = _label("Editing the long-form video", i, total)
         dest = out / "longform.mp4" if single else out / ".work" / f"long_{i:02d}.mp4"
         spans = src.keep
         cues = []
@@ -485,17 +533,18 @@ def _longform(sources: list[Source], photos: list[Photo], out: Path, opts: Optio
                 cues = sorted(cues + _spread(photos, src, spans))
                 for _, p in cues:
                     photos[p].used_long = True
-        cover = False
-        cut = _cutaways(cues, spans, photos, src.work, size, cover=cover, seconds=3.0)
         framing = "fit" if not single and abs(src.width / src.height - size[0] / size[1]) > 0.05 else "face"
-        track = src.track() if (src.speech and opts.zoom_cuts and framing == "face") else None
-        zooms = punch_ins(spans, 1.08, 2.0) if track is not None and track.found else None
-        if track is not None and not track.found:
-            track = None
-        step = lambda f, i=i, label=label: progress(4, label, (i - 1 + f) / steps)
-        with reporting(step, sum(b - a for a, b in spans)):
-            render_edit(src.video, spans, dest, size, framing=framing if track else ("fit" if framing == "fit" else "center"),
+
+        def task(src=src, spans=spans, dest=dest, cues=cues, framing=framing):
+            cut = _cutaways(cues, spans, photos, src.work, size, cover=False, seconds=3.0)
+            track = src.track() if (src.speech and opts.zoom_cuts and framing == "face") else None
+            if track is not None and not track.found:
+                track = None
+            zooms = punch_ins(spans, 1.08, 2.0) if track is not None else None
+            render_edit(src.video, spans, dest, size,
+                        framing=framing if track else ("fit" if framing == "fit" else "center"),
                         zooms=zooms, track=track, cutaways=cut, fps=None if single else 30, workdir=src.work)
+        tasks.append((sum(b - a for a, b in spans), task))
         if single and src.plan and src.plan.chapters:
             chapters = chapters_text(src.plan.chapters, spans, sum(b - a for a, b in spans))
         parts.append((src.order, dest))
@@ -503,13 +552,19 @@ def _longform(sources: list[Source], photos: list[Photo], out: Path, opts: Optio
         for p in photos:
             if not p.used_long:
                 piece = out / ".work" / f"long_photo_{p.order:02d}.mp4"
-                render_photo(p.path, 3.0, piece, size, cover=False, sound=True, k=p.order)
+                tasks.append((3.0, lambda p=p, piece=piece: render_photo(p.path, 3.0, piece, size, cover=False,
+                                                                         sound=True, k=p.order)))
                 parts.append((p.order, piece))
-        parts.sort()
-        progress(4, "Joining the videos into one", total / steps)
-        with reporting(lambda f: progress(4, "Joining the videos into one", (total + f) / steps),
-                       sum(b - a for s in sources for a, b in s.keep)):
-            join([p for _, p in parts], out / "longform.mp4", out / ".work")
+    parts.sort()
+    return {"tasks": tasks, "parts": [p for _, p in parts], "single": single, "chapters": chapters}
+
+
+def _longform_finish(plan: dict, sources: list[Source], photos: list[Photo], out: Path, progress, music) -> dict:
+    total = len(sources)
+    single = plan["single"]
+    if not single:
+        progress(4, "Joining the videos into one", None)
+        join(plan["parts"], out / "longform.mp4", out / ".work")
     if music and not any(s.speech for s in sources):
         _with_music(out / "longform.mp4", music)
     raw = sum(s.duration for s in sources)
@@ -532,7 +587,7 @@ def _longform(sources: list[Source], photos: list[Photo], out: Path, opts: Optio
                    + f"Cut from {_mins(raw)} of raw footage to {_mins(kept)} "
                    f"({100 * (1 - kept / raw):.0f}% removed: {' and '.join(what)})."
                    + (f" {used} photo{'s' if used != 1 else ''} worked in." if used else ""),
-        "reason": "", "chapters": chapters,
+        "reason": "", "chapters": plan["chapters"],
     }
 
 
