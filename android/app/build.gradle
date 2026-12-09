@@ -1,0 +1,40 @@
+plugins { id "com.android.application" }
+
+android {
+    namespace "app.creator.phone"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "app.creator.phone"
+        minSdk 24
+        targetSdk 34
+        // Every GitHub build gets a higher number, so a new APK installs over the old one.
+        versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger())
+        versionName "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+    }
+
+    // Android only installs an update signed with the same key as the installed app. With the
+    // KEYSTORE_BASE64 / KEYSTORE_PASSWORD repository secrets set, every build uses that key; without them
+    // each build uses a throwaway key (then uninstall the old app before installing a new one).
+    def ks = System.getenv("KEYSTORE_FILE")
+    signingConfigs {
+        release {
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias "creatorapp"
+                keyPassword System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig ks ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

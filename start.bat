@@ -33,12 +33,12 @@ echo Checking the app's parts are installed...
 ".venv\Scripts\python.exe" -m pip install --disable-pip-version-check -q -r requirements.txt || goto :failed
 
 rem Stop an older copy of the app that is still running, so the updated code is used.
-for /f "tokens=5" %%p in ('netstat -ano ^| findstr /r /c:"127.0.0.1:8765 .*LISTENING"') do (
+for /f "tokens=5" %%p in ('netstat -ano ^| findstr /r /c:":8765 .*LISTENING"') do (
   echo Stopping the copy of the app that was already running...
   taskkill /PID %%p /F >nul 2>nul
 )
 
-".venv\Scripts\python.exe" -m autocut.server
+".venv\Scripts\python.exe" -m autocut.server --lan
 pause
 exit /b
 
