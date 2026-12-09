@@ -127,7 +127,37 @@ def model_path(size: str, on_download=None) -> str:
         except OSError:
             return 0
 
+    def fallback(reason: str):
+        for other in ("small", "base", "medium", "tiny", "large-v3"):
+            if other == size:
+                continue
+            try:
+                path = download_model(other, local_files_only=True)
+            except Exception:
+                continue
+            print(f"The {size} speech model isn't downloaded yet ({reason}); using {other} for now.")
+            return path
+        return None
+
+    def busy_elsewhere() -> bool:
+        # Another program (an earlier server, or a download window) is already fetching this model: its unfinished
+        # file keeps growing. A second download would only queue behind its lock, so don't wait for it.
+        now = time.time()
+        try:
+            return any(now - f.stat().st_mtime < 120 for f in folder.rglob("*.incomplete"))
+        except OSError:
+            return False
+
     job = _DOWNLOADS.get(size)
+    if job is not None and job.get("slow") and job["thread"].is_alive():
+        # This job already found the download too slow to wait for; later jobs go straight to the smaller model.
+        path = fallback("still downloading in the background")
+        if path:
+            return path
+    if (job is None or not job["thread"].is_alive()) and busy_elsewhere():
+        path = fallback("downloading in another window")
+        if path:
+            return path
     if job is None or not job["thread"].is_alive():
         # Runs in its own thread and keeps going in the background if this job gives up waiting for it, so the
         # next job finds the model ready. Left-over pieces of earlier broken downloads don't count as progress.
@@ -159,8 +189,10 @@ def model_path(size: str, on_download=None) -> str:
             pass
         waited = time.time() - began
         if time.time() - last_change > STALL_SECONDS:
+            job["slow"] = True
             break   # stuck
-        if waited > 60 and got / waited * 600 < expect - got:
+        if waited > 30 and got / waited * 600 < expect - got:
+            job["slow"] = True
             break   # more than about 10 more minutes at this speed: don't hold the job up for it
     if "path" in result:
         report(1.0)
