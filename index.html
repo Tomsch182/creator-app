@@ -377,6 +377,7 @@ background:radial-gradient(1100px 560px at 85% -12%,rgba(124,58,237,.10),transpa
 <sc-if value="{{d.from}}" hint-placeholder-val="{{false}}"><span class="fg-muted">{{d.from}}</span></sc-if>
 </div>
 <sc-if value="{{d.why}}" hint-placeholder-val="{{false}}"><p class="small">Why this moment: {{d.why}}</p></sc-if>
+<sc-if value="{{d.showMusic}}" hint-placeholder-val="{{false}}"><div class="stack" style="gap: 4px"><label class="field" style="max-width: 420px">Music<select value="{{d.musicVal}}" onChange="{{d.onMusicPick}}" disabled="{{d.musicLocked}}"><sc-for list="{{d.musicOpts}}" as="o" hint-placeholder-count="2"><option value="{{o.v}}">{{o.name}}</option></sc-for></select></label><sc-if value="{{d.musicHint}}" hint-placeholder-val="{{false}}"><span class="small {{d.musicHintCls}}">{{d.musicHint}}</span></sc-if></div></sc-if>
 <sc-if value="{{d.isEditing}}" hint-placeholder-val="{{false}}">
 <div class="stack">
 <label class="field">Title<input value="{{d.title}}" onChange="{{d.onTitle}}"></label>
@@ -471,6 +472,7 @@ background:radial-gradient(1100px 560px at 85% -12%,rgba(124,58,237,.10),transpa
 <sc-if value="{{r.isText}}" hint-placeholder-val="{{false}}"><input value="{{r.val}}" onChange="{{r.onInput}}" placeholder="{{r.ph}}" aria-label="{{r.label}}"></sc-if>
 <sc-if value="{{r.isArea}}" hint-placeholder-val="{{false}}"><textarea rows="2" value="{{r.val}}" onChange="{{r.onInput}}" placeholder="{{r.ph}}" aria-label="{{r.label}}"></textarea></sc-if>
 <sc-if value="{{r.isTime}}" hint-placeholder-val="{{false}}"><input type="time" value="{{r.val}}" onChange="{{r.onInput}}" aria-label="{{r.label}}"></sc-if>
+<sc-if value="{{r.isMusicLib}}" hint-placeholder-val="{{false}}"><div class="stack" style="gap: 8px"><p class="small {{libCls}}" style="font-weight: 600">{{libStatus}}</p><sc-if value="{{libCanFetch}}" hint-placeholder-val="{{false}}"><div><button class="btn sm" onClick="{{libFetch}}">Download the library now</button></div></sc-if></div></sc-if>
 <sc-if value="{{r.isMusic}}" hint-placeholder-val="{{false}}"><div class="stack" style="gap: 8px"><p class="small {{musicCls}}" style="font-weight: 600">{{musicStatus}}</p><div class="row-wrap" style="gap: 8px"><label class="btn sm" style="cursor: pointer">{{musicPick}}<input type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" onChange="{{onMusic}}" style="display: none"></label><sc-if value="{{musicName}}" hint-placeholder-val="{{false}}"><button class="btn sm ghost" onClick="{{clearMusic}}">Remove track</button></sc-if></div></div></sc-if>
 <sc-if value="{{r.isModes}}" hint-placeholder-val="{{false}}"><div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px"><sc-for list="{{modes}}" as="m" hint-placeholder-count="3"><button class="mode" onClick="{{m.pick}}" disabled="{{m.locked}}" aria-pressed="{{m.on}}"><strong>{{m.title}}</strong><span class="small">{{m.desc}}</span><span style="font-size: 12px; font-weight: 700; color: var(--accent-ink)">{{m.tag}}</span></button></sc-for></div></sc-if>
 <sc-if value="{{r.isButton}}" hint-placeholder-val="{{false}}"><button class="btn sm" onClick="{{r.press}}">{{r.buttonLabel}}</button></sc-if>
@@ -602,7 +604,7 @@ var SHORT_LEN = { 'under30': [12, 30], '30-60': [30, 60], '60-90': [60, 90], '90
 var LANGS = [['auto', 'Detect'], ['en', 'English'], ['de', 'German'], ['es', 'Spanish'], ['fr', 'French'], ['pt', 'Portuguese'], ['it', 'Italian'], ['nl', 'Dutch'], ['pl', 'Polish'], ['tr', 'Turkish']];
 var DEFAULTS = {
   make: 'both', shorts: 3, shortLen: '30-60', longLen: 'all', edit: 'natural', language: 'auto', model: 'small',
-  combine: true, music: false,
+  combine: true, music: false, musicWhere: 'all', musicSource: 'auto', musicLevel: 'medium',
   captions: true, capStyle: 'bold', capPos: 'lower', capWords: 3, capColor: '#FACC15', framing: 'face', hook: false,
   titleTone: 'punchy', emoji: false, channel: '', hashtags: '', textLang: 'video',
   shortsTo: ['youtube', 'instagram', 'tiktok', 'facebook'], longTo: ['youtube', 'facebook'],
@@ -776,6 +778,7 @@ class Component extends DCLogic {
       }
       self.setState(patch);
       self.loadSettings(saved);
+      self.loadMusicLib();
       self.loadSocial();
       self.loadGrowth();
       self.refreshJobs(true).then(function () { self.watchPosts(); });
@@ -819,7 +822,8 @@ class Component extends DCLogic {
     var st = this.state.set, len = SHORT_LEN[st.shortLen] || [20, 60];
     var o = { shorts: Number(st.shorts) || 3, min_seconds: len[0], max_seconds: len[1], captions: st.captions !== false,
       make_shorts: st.make !== 'long', make_longform: st.make !== 'shorts', whisper_model: st.model || 'small',
-      combine: st.combine !== false, music: !!(st.music && this.state.musicName),
+      combine: st.combine !== false, music: !!(st.music && (st.musicSource !== 'mine' || this.state.musicName)),
+      music_where: st.musicWhere || 'all', music_source: st.musicSource || 'auto', music_level: st.musicLevel || 'medium',
       cap_style: st.capStyle || 'bold', cap_pos: st.capPos || 'lower', cap_words: Number(st.capWords) || 3,
       cap_color: st.capColor || '#FACC15', framing: st.framing || 'face', hook_title: !!st.hook,
       edit_style: st.edit || 'natural', long_max: LONG_MAX[st.longLen] || 0,
@@ -1050,13 +1054,41 @@ class Component extends DCLogic {
       return self.refreshJobs(false);
     }).then(function () { self.watchPosts(); }).catch(function (e) { self.setState({ socialNotice: 'Posting failed to start: ' + e.message, socialErr: true }); });
   }
+  loadMusicLib(again) {
+    var self = this;
+    clearTimeout(this.musicLibTimer);
+    return this.api('GET', 'api/music').then(function (m) {
+      self.setState({ musicLib: m });
+      if (m.busy) self.musicLibTimer = setTimeout(function () { self.loadMusicLib(); }, 3000);
+    }).catch(function () {});
+  }
+  fetchMusicLib() {
+    var self = this;
+    this.api('POST', 'api/music/download', {}).then(function (m) { self.setState({ musicLib: Object.assign({}, m, { busy: true }) }); setTimeout(function () { self.loadMusicLib(); }, 2000); }).catch(function () {});
+  }
+  pickMusic(jobId, draftId, track) {
+    var self = this;
+    this.api('POST', 'api/jobs/' + jobId + '/drafts/' + draftId + '/music', { track: track }).then(function (job) {
+      self.putJob(job); self.watchMusic(jobId);
+    }).catch(function (e) { self.setState({ musicPickErr: { key: jobId + ':' + draftId, text: e.message } }); });
+  }
+  watchMusic(jobId) {
+    var self = this;
+    setTimeout(function () {
+      self.api('GET', 'api/jobs/' + jobId).then(function (job) {
+        self.putJob(job);
+        if ((job.drafts || []).some(function (x) { return x.music_busy; })) self.watchMusic(jobId);
+        else self.loadMusicLib();
+      }).catch(function () { self.watchMusic(jobId); });
+    }, 1500);
+  }
   uploadMusic(file) {
     var self = this;
     if (!file) return;
     this.setState({ musicBusy: true, musicErr: '' });
     fetch('api/music', { method: 'PUT', headers: { 'X-Filename': encodeURIComponent(file.name) }, body: file })
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.statusText); return j; }); })
-      .then(function (j) { self.setState({ musicBusy: false, musicName: j.music }); self.setSet({ music: true }); })
+      .then(function (j) { self.setState({ musicBusy: false, musicName: j.music }); self.setSet({ music: true, musicSource: 'mine' }); })
       .catch(function (e) { self.setState({ musicBusy: false, musicErr: e.message }); });
   }
   saveKey(key) {
@@ -1109,10 +1141,16 @@ class Component extends DCLogic {
         seg('model', 'Transcription', 'Bigger models hear more accurately, and download once the first time (Accurate about 1.5 GB, Best about 3 GB). Best needs a graphics card to be quick.', [['base', 'Fast'], ['small', 'Balanced'], ['medium', 'Accurate'], ['large-v3', 'Best']])
       ] },
       { title: 'Several videos and videos without talking', desc: 'Videos with little or no talking are cut by what happens on screen: movement, scene changes and how lively the sound is. When you upload several at once, the long-form joins them in the order you picked.', rows: [
-        sw('combine', 'Highlight reel', 'With several videos, also make one short with a few seconds from each.'),
-        sw('music', 'Music under clips without talking', 'Replaces their own sound with your track. Use music you have the rights to; platforms mute songs that aren\'t cleared.'),
-        { isMusic: true, label: 'Music track', desc: '', liveOnly: !s.live }
-      ] }
+        sw('combine', 'Highlight reel', 'With several videos, also make one short with a few seconds from each.')
+      ] },
+      { title: 'Background music', desc: 'Music goes on after cutting. In Review you can change or remove the track on each video before it posts.', rows: [
+        sw('music', 'Add background music', 'Talking stays clear: the music drops whenever you speak and comes back up in the pauses. Clips without talking get the music instead of their own sound.'),
+        st.music && seg('musicWhere', 'Which videos', '', [['all', 'Every video'], ['silent', 'Only clips without talking']]),
+        st.music && seg('musicSource', 'Which music', st.musicSource === 'mine' ? 'Your own track under every video. Use music you have the rights to; platforms mute songs that aren\'t cleared.' : 'Claude picks a mood for each video (upbeat, chill, energetic, playful, calm or dramatic) and the app uses a matching track. All tracks are public domain (CC0), so they are free for monetised videos and need no credit in your posts.', [['auto', 'Free library, matched to each video'], ['mine', 'My own track']]),
+        st.music && seg('musicLevel', 'Music volume under talking', '', [['low', 'Quiet'], ['medium', 'Medium'], ['high', 'Loud']]),
+        st.music && st.musicSource !== 'mine' && { isMusicLib: true, label: 'Free music library', desc: '', liveOnly: !s.live },
+        st.music && st.musicSource === 'mine' && { isMusic: true, label: 'Your music track', desc: '', liveOnly: !s.live }
+      ].filter(Boolean) }
     ];
     if (tab === 'look') return [
       { title: 'Captions', rows: [
@@ -1215,7 +1253,7 @@ class Component extends DCLogic {
             time: 'once accounts are connected',
             from: 'From ' + (dr.source && (j.sources || []).length > 1 ? dr.source : j.name) + ' · ' + when + ((dr.picker || j.plan_source) === 'heuristic' ? ' · simple picker' : ''),
             why: ['claude', 'visual', 'mix'].indexOf(dr.picker || j.plan_source) >= 0 ? dr.reason : '',
-            videoUrl: 'media/' + j.id + '/' + encodeURIComponent(dr.file) + '#t=0.1',
+            videoUrl: 'media/' + j.id + '/' + encodeURIComponent(dr.file) + (dr.music_v ? '?m=' + dr.music_v : '') + '#t=0.1',
             downloadUrl: 'media/' + j.id + '/' + encodeURIComponent(dr.file) + '?download=1',
             downloadName: j.id + '-' + dr.file
           });
@@ -1288,7 +1326,23 @@ class Component extends DCLogic {
         : d.copySource === 'transcript' ? 'No Claude key, so these texts are the first sentences and most repeated words from the transcript. Check them before posting.'
         : '';
       var unposted = !Object.keys(posts).length;
+      var mInfo = (d.live && d.server.music) || {}, mLib = s.musicLib, mBusy = !!(d.live && d.server.music_busy);
+      var mPosted = Object.keys(posts).some(function (k) { return posts[k].status === 'posting' || posts[k].status === 'done'; });
+      var mShared = d.live && !!(s.jobs.filter(function (j) { return j.id === d.jobId; })[0] || { drafts: [] }).drafts.some(function (x) { return x.id !== d.draftId && x.file === d.server.file; });
+      var musicOpts = [{ v: '', name: 'No music' }];
+      if (s.musicName) musicOpts.push({ v: 'mine', name: 'My track: ' + s.musicName });
+      if (mLib) mLib.tracks.forEach(function (t) { musicOpts.push({ v: 'lib:' + t.id, name: t.mood_name + ' · ' + t.title + (t.ready ? '' : ' (downloads first)') }); });
+      if (mInfo.track && !musicOpts.some(function (o) { return o.v === mInfo.track; })) musicOpts.push({ v: mInfo.track, name: mInfo.name || mInfo.track });
+      var mErr = s.musicPickErr && s.musicPickErr.key === d.id ? s.musicPickErr.text : '';
+      var moodName = d.live && d.server.mood && mLib && mLib.moods ? mLib.moods[d.server.mood] : '';
+      var musicHint = mBusy ? 'Mixing the new music…' : mErr ? 'Could not change the music: ' + mErr : (d.live && d.server.music_note) ? d.server.music_note
+        : mPosted ? 'Already posted, so the music stays as it is.' : mShared ? 'A repost uses this same video, so the music stays as it is.'
+        : /^lib:/.test(mInfo.track || '') ? (moodName ? 'Mood: ' + moodName + '. ' : '') + 'Free public-domain track, no credit needed.'
+        : moodName ? 'Mood Claude picked: ' + moodName + '.' : '';
       return {
+        showMusic: !!d.live, musicOpts: musicOpts, musicVal: mInfo.track || '', musicLocked: mBusy || mPosted || mShared,
+        musicHint: musicHint, musicHintCls: mErr || (d.live && /^(No music|Could not)/.test(d.server.music_note || '')) ? 'fg-err' : '',
+        onMusicPick: function (e) { var v = e.target.value; self.setState({ musicPickErr: null }); self.pickMusic(d.jobId, d.draftId, v); },
         kind: d.repost ? 'Repost' : d.kind, dur: dst.trimmed ? 'trimmed' : d.dur, title: title, caption: caption, tags: tagsNow, chips: chips,
         live: !!d.live, description: dst.description || '', previews: previews,
         descWhere: d.long ? ' and the Facebook video' : '',
@@ -1561,10 +1615,16 @@ class Component extends DCLogic {
       }),
       musicName: s.musicName || '',
       musicStatus: s.musicBusy ? 'Uploading the track…' : s.musicErr ? 'Could not save the track: ' + s.musicErr
-        : s.musicName ? 'Track: ' + s.musicName + (st.music ? '' : ' (music is switched off)') : 'No track yet. Clips without talking keep their own sound.',
+        : s.musicName ? 'Track: ' + s.musicName + (st.music ? '' : ' (music is switched off)') : 'No track yet. Until you add one, the app uses the free library.',
       musicCls: s.musicErr ? 'fg-err' : s.musicName && st.music ? 'fg-ok' : '',
       musicPick: s.musicName ? 'Choose a different track' : 'Choose a music track',
       onMusic: function (e) { var f = e.target.files && e.target.files[0]; e.target.value = ''; if (s.live) self.uploadMusic(f); },
+      libStatus: !s.musicLib ? 'Checking the library…' : s.musicLib.ready >= s.musicLib.total ? s.musicLib.total + ' tracks across 6 moods, ready on your computer. Sources and licences: library/music-library/LICENSES.txt.'
+        : s.musicLib.busy ? 'Downloading the tracks… ' + s.musicLib.ready + ' of ' + s.musicLib.total + ' ready.'
+        : s.musicLib.ready + ' of ' + s.musicLib.total + ' tracks downloaded.' + (s.musicLib.error ? ' Last problem: ' + s.musicLib.error : ' The rest download on their own when a video needs them.'),
+      libCls: s.musicLib && s.musicLib.error && !s.musicLib.busy ? 'fg-err' : s.musicLib && s.musicLib.ready >= s.musicLib.total ? 'fg-ok' : '',
+      libCanFetch: !!(s.live && s.musicLib && !s.musicLib.busy && s.musicLib.ready < s.musicLib.total),
+      libFetch: function () { self.fetchMusicLib(); },
       clearMusic: function () { self.api('DELETE', 'api/music').then(function () { self.setState({ musicName: '' }); }); }
     };
   }

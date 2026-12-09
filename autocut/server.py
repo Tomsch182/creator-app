@@ -28,7 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
-from . import describe, growth, social, tunnel
+from . import describe, growth, music, social, tunnel
 from .pipeline import options_from, run_many
 from .render import IMAGE_EXT
 from . import cancel
@@ -36,7 +36,8 @@ from . import cancel
 ROOT = Path(__file__).resolve().parent.parent          # repo folder: index.html, support.js
 LIBRARY = ROOT / "library"
 KEY_FILE = ROOT / "claude_key.txt"
-MUSIC_DIR = LIBRARY / "music"            # one track, put under clips without talking when that option is on
+MUSIC_DIR = LIBRARY / "music"            # your own track (Settings), used when "My own track" is picked
+MUSIC_LIB = LIBRARY / "music-library"    # built-in free tracks by mood, downloaded once (autocut/music.py)
 MAX_FILES = 30                           # videos in one upload
 STATIC = {"/": "index.html", "/index.html": "index.html", "/support.js": "support.js", "/sw.js": "sw.js",
           "/manifest.webmanifest": "manifest.webmanifest", "/icon-192.png": "icon-192.png",
@@ -241,7 +242,8 @@ def cut_job(job_id: str) -> None:
         last.update(step=step, label=label, pct=pct if pct is not None else last["pct"], at=time.time())
         update(job_id, **patch)
 
-    result = run_many(videos, d, opts, progress, music=music_file())
+    shutil.rmtree(d / ".work" / "no-music", ignore_errors=True)   # cutting again: old versions without music go
+    result = run_many(videos, d, opts, progress)   # music goes on after the texts, which pick its mood
     for dr in result["drafts"]:
         dr.update(status="pending", priv="")
     cancel.check()
@@ -260,8 +262,84 @@ def cut_job(job_id: str) -> None:
             dr["description"] = (dr["description"].rstrip() + "\n\n" + dr["chapters"]).strip()
     result.update(copy_source=copy["source"], copy_note=copy["note"])
     cancel.check()
+    if opts.music:
+        update(job_id, step=5, step_label="Adding music", step_pct=None)
+        add_job_music(job_id, result["drafts"], d, opts)
+        cancel.check()
     BACKEND.files_written()
     update(job_id, status="done", step=6, step_label="Done", finished=time.time(), **result)
+
+
+# ---------- music ----------
+
+def music_choice(dr: dict, choice: str, d: Path, level: str, avoid: set[str] = frozenset()) -> None:
+    """Give one draft's video this music and record it on the draft. choice: "lib:<track id>", "auto" (a library
+    track for the draft's mood), "mine" (your own track) or "" (no music). Raises RuntimeError with a readable message."""
+    mine = music_file()
+    track = None
+    if choice == "mine":
+        if not mine:
+            raise RuntimeError("There is no music track of your own yet. Add one in Settings.")
+        files, info = [mine], {"track": "mine", "name": mine.stem.replace("_", " ")}
+    elif choice == "auto" or choice.startswith("lib:"):
+        mood = dr.get("mood") or music.guess_mood(dr)
+        track = music.BY_ID.get(choice[4:]) if choice.startswith("lib:") else None
+        if choice.startswith("lib:") and track is None:
+            raise RuntimeError("Unknown music track.")
+        shelf = [track] if track else [t for t in music.CATALOG if t.mood == mood]
+        if not any(music.ready(MUSIC_LIB, t) for t in shelf):           # not downloaded yet: fetch that mood now
+            errs = music.ensure(MUSIC_LIB, {track.mood if track else mood})
+            if track and not music.ready(MUSIC_LIB, track):
+                raise RuntimeError("Could not download the track: " + (errs[0] if errs else "unknown error"))
+        track = track or music.pick(MUSIC_LIB, mood, dr["id"] + str(d.name), avoid)
+        if track is None:
+            raise RuntimeError("The music library could not be downloaded. Is the internet connected?")
+        files = music.playlist(MUSIC_LIB, track)
+        info = {"track": "lib:" + track.id, "name": track.title, "mood": track.mood}
+    elif choice == "":
+        files, info = [], {"track": "", "name": ""}
+    else:
+        raise RuntimeError("Unknown music choice.")
+    music.set_track(d / dr["file"], files, bool(dr.get("speech", True)), level)
+    dr.update(music=info, music_v=int(dr.get("music_v") or 0) + 1)
+
+
+def add_job_music(job_id: str, drafts: list[dict], d: Path, opts) -> None:
+    """After cutting: music under the job's drafts, as Settings say. A failure leaves that draft without music."""
+    choice = "mine" if opts.music_source == "mine" and music_file() else "auto"
+    used: set[str] = set()
+    for dr in drafts:
+        if opts.music_where == "silent" and dr.get("speech", True):
+            continue
+        try:
+            music_choice(dr, choice, d, opts.music_level, used)
+            used.add((dr.get("music") or {}).get("track", "")[4:])
+        except Exception as e:
+            traceback.print_exc()
+            dr["music_note"] = f"No music added: {e}"[:300]
+
+
+def change_music(job_id: str, draft_id: str, choice: str) -> None:
+    """Review's music picker, in the background: mix the new track, then save."""
+    d = LIBRARY / job_id
+    err = ""
+    try:
+        job = load(job_id)
+        dr = dict(next(x for x in job["drafts"] if x["id"] == draft_id))
+        level = (job.get("options") or {}).get("music_level") or "medium"
+        music_choice(dr, choice, d, level)
+    except Exception as e:
+        traceback.print_exc()
+        err = str(e) if isinstance(e, RuntimeError) else f"{type(e).__name__}: {e}"
+    with _lock:
+        job = load(job_id)
+        for x in job["drafts"]:
+            if x["id"] == draft_id:
+                if not err:
+                    x.update({k: dr[k] for k in ("music", "music_v")})
+                x.update(music_busy=False, music_note=("Could not change the music: " + err)[:300] if err else "")
+        save(job)
+    BACKEND.files_written()
 
 
 def sources(job: dict) -> list[dict]:
@@ -332,6 +410,12 @@ def recover() -> None:
         elif job.get("status") in ("queued", "running"):
             update(job["id"], status="queued", step=0, step_label="Waiting")
             BACKEND.enqueue(job["id"])
+        elif any(dr.get("music_busy") for dr in job.get("drafts") or []):   # app closed while mixing
+            with _lock:
+                j = load(job["id"])
+                for dr in j.get("drafts") or []:
+                    dr["music_busy"] = False
+                save(j)
 
 
 # ---------- background poster: one upload at a time ----------
@@ -749,6 +833,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"jobs": all_jobs()})
             if path == "/api/settings":
                 return self.send_json({"settings": load_settings()})
+            if path == "/api/music":
+                st = music.status(MUSIC_LIB)
+                st["mine"] = music_file().name if music_file() else ""
+                return self.send_json(st)
             if path == "/api/growth":
                 return self.send_json(growth_status())
             if path == "/api/social":
@@ -869,6 +957,12 @@ class Handler(BaseHTTPRequestHandler):
             m = re.fullmatch(r"/api/jobs/([^/]+)/drafts/([^/]+)", path)
             if m:
                 return self.edit_draft(m.group(1), m.group(2))
+            m = re.fullmatch(r"/api/jobs/([^/]+)/drafts/([^/]+)/music", path)
+            if m:
+                return self.set_music(m.group(1), m.group(2))
+            if path == "/api/music/download":
+                music.ensure_async(MUSIC_LIB)
+                return self.send_json(music.status(MUSIC_LIB))
             m = re.fullmatch(r"/api/jobs/([^/]+)/drafts/([^/]+)/publish", path)
             if m:
                 return self.publish(m.group(1), m.group(2))
@@ -910,7 +1004,10 @@ class Handler(BaseHTTPRequestHandler):
                 BACKEND.enqueue(job["id"])
                 return self.send_json(job)
             if path == "/api/settings":
-                return self.send_json({"settings": save_settings(self.read_json())})
+                saved = save_settings(self.read_json())
+                if saved.get("music") and saved.get("musicSource", "auto") != "mine":
+                    music.ensure_async(MUSIC_LIB)
+                return self.send_json({"settings": saved})
             if path == "/api/growth/refresh":     # read views now instead of waiting for the next check
                 refresh_views()
                 return self.send_json(growth_status())
@@ -1174,6 +1271,24 @@ class Handler(BaseHTTPRequestHandler):
             _posts.put((job_id, draft_id, p))
         self.send_json(dr)
 
+    def set_music(self, job_id, draft_id):
+        choice = str(self.read_json().get("track", ""))
+        with _lock:
+            job = load(job_id)
+            dr = next((d for d in job["drafts"] if d["id"] == draft_id), None)
+            if dr is None:
+                return self.fail(404, "no such draft")
+            if any((p or {}).get("status") in ("posting", "done") for p in (dr.get("posts") or {}).values()):
+                return self.fail(409, "This video is already posted, so its music can't change any more.")
+            if any(x is not dr and x.get("file") == dr.get("file") for x in job["drafts"]):
+                return self.fail(409, "A repost shares this video, so its music stays as it was.")
+            if dr.get("music_busy"):
+                return self.fail(409, "Still mixing the last change.")
+            dr.update(music_busy=True, music_note="")
+            save(job)
+        threading.Thread(target=change_music, args=(job_id, draft_id, choice), daemon=True).start()
+        self.send_json(job)
+
     def edit_draft(self, job_id, draft_id):
         patch = {k: v for k, v in self.read_json().items() if k in DRAFT_FIELDS and isinstance(v, str)}
         with _lock:
@@ -1241,6 +1356,9 @@ def serve(host: str, port: int) -> Server:
     threading.Thread(target=poster, daemon=True).start()
     threading.Thread(target=scheduler, daemon=True).start()
     threading.Thread(target=stats_loop, daemon=True).start()
+    st = load_settings() or {}
+    if st.get("music") and st.get("musicSource", "auto") != "mine":
+        music.ensure_async(MUSIC_LIB)          # fetch the free library once, before the first job needs it
     return Server((host, port), Handler)
 
 
