@@ -277,7 +277,7 @@ def drop_repeats(sources: list[Source]) -> dict:
     short of a moment is kept, and the long-form shows each moment once (the shorter video gives way, then it's
     left out if nothing else remains). Returns the matches per pair of videos (i, j), for the reel."""
     with ThreadPoolExecutor(max_workers=min(len(sources), 4)) as pool:
-        prints = list(pool.map(lambda s: dedup.fingerprints(s.video, s.work / "prints.npy"), sources))
+        prints = list(pool.map(lambda s: dedup.fingerprints(s.video, s.work / "prints8.npy"), sources))
     m: dict = {}
     for i in range(len(sources)):
         for j in range(i + 1, len(sources)):
