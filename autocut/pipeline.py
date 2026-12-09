@@ -172,9 +172,11 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
 
     n = opts.shorts if opts.make_shorts else 0
     for i, src in enumerate(sources, 1):
-        progress(2, _label("Finding the strongest moments", i, total), (i - 1) / total)
+        # One video is one Claude answer with nothing to measure: no fraction, so the app estimates from time.
+        progress(2, _label("Finding the strongest moments", i, total), (i - 1) / total if multi else None)
         analyse(src, opts, n)
-        progress(2, _label("Finding the strongest moments", i, total), i / total)
+        if multi:
+            progress(2, _label("Finding the strongest moments", i, total), i / total)
     (out / "plan.json").write_text(json.dumps([
         {"name": s.name, "speech": s.speech, "picker": s.plan_source, "keep": s.keep,
          "shorts": [asdict(c) for c in s.shorts]} for s in sources], indent=2))

@@ -40,7 +40,7 @@ STATIC = {"/": "index.html", "/index.html": "index.html", "/support.js": "suppor
           "/manifest.webmanifest": "manifest.webmanifest", "/icon-192.png": "icon-192.png",
           "/icon-512.png": "icon-512.png"}
 SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
-DRAFT_FIELDS = {"status", "title", "caption", "description", "hashtags", "priv"}
+DRAFT_FIELDS = {"status", "title", "caption", "description", "hashtags", "priv", "fav"}  # fav: "1" or ""
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi"}
 
 PAIR_FILE = LIBRARY / "pairing.json"
@@ -568,7 +568,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(end - start + 1))
         self.send_header("Cache-Control", "no-cache")
         if download:
-            self.send_header("Content-Disposition", f'attachment; filename="{f.name}"')
+            # Prefix the upload folder name so downloads from different uploads don't overwrite each other.
+            self.send_header("Content-Disposition", f'attachment; filename="{f.parent.name}-{f.name}"')
         self.end_headers()
         with BACKEND.using_files(), f.open("rb") as fh:
             fh.seek(start)

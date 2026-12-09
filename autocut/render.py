@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import tempfile
 import threading
 from pathlib import Path
 
@@ -34,49 +33,42 @@ class reporting:
 
 
 def _ff(cmd: list[str], **kw):
-    """subprocess.run, plus progress reports for ffmpeg while `reporting` is active."""
+    """subprocess.run, plus progress reports for ffmpeg while `reporting` is active.
+    Progress comes from ffmpeg's -progress lines on stdout (no temp file, so nothing for Windows to lock)."""
     if not _report or cmd[0] != "ffmpeg" or _report[1] <= 0:
         return subprocess.run(cmd, **kw)
     fn, total = _report
-    fd, name = tempfile.mkstemp(prefix="ffprog_", suffix=".txt")
-    os.close(fd)
-    prog = Path(name)
-    cmd = cmd[:1] + ["-progress", str(prog), "-nostats"] + cmd[1:]
-    stop = threading.Event()
-
-    def watch():
-        last = -1.0
-        while not stop.wait(0.7):
-            try:
-                txt = prog.read_text(errors="ignore")
-            except OSError:
-                continue
-            i = max(txt.rfind("out_time_us="), txt.rfind("out_time_ms="))  # both are microseconds
-            if i < 0:
-                continue
-            try:
-                us = int(txt[i:].split("=", 1)[1].split()[0])
-            except (ValueError, IndexError):
-                continue
-            f = min(max(us / 1e6 / total, 0.0), 1.0)
-            if f - last >= 0.01:
-                last = f
-                try:
-                    fn(f)
-                except Exception:
-                    pass
-
-    t = threading.Thread(target=watch, daemon=True)
-    t.start()
-    try:
-        return subprocess.run(cmd, **kw)
-    finally:
-        stop.set()
-        t.join(2)
+    cmd = cmd[:1] + ["-progress", "pipe:1", "-nostats"] + cmd[1:]
+    check = kw.pop("check", False)
+    kw.pop("capture_output", None)
+    kw.pop("text", None)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            encoding="utf-8", errors="replace", **kw)
+    err: list[str] = []
+    reader = threading.Thread(target=lambda: err.append(proc.stderr.read()), daemon=True)
+    reader.start()
+    last = -1.0
+    for line in proc.stdout:
+        key, _, val = line.strip().partition("=")
+        if key not in ("out_time_us", "out_time_ms"):  # both are microseconds
+            continue
         try:
-            prog.unlink()
-        except OSError:
-            pass
+            f = min(max(int(val) / 1e6 / total, 0.0), 1.0)
+        except ValueError:
+            continue
+        if f - last >= 0.01:
+            last = f
+            try:
+                fn(f)
+            except Exception:
+                pass
+    proc.wait()
+    reader.join(5)
+    stderr = "".join(err)
+    if check and proc.returncode:
+        raise subprocess.CalledProcessError(proc.returncode, cmd, output="", stderr=stderr)
+    return subprocess.CompletedProcess(cmd, proc.returncode, "", stderr)
+
 
 def probe(video: Path) -> tuple[int, int, float]:
     """Display width, height (rotation applied, e.g. upright phone video) and duration."""

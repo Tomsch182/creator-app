@@ -57,6 +57,12 @@ background:radial-gradient(1100px 560px at 85% -12%,rgba(124,58,237,.10),transpa
 .i-upload{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V4M7 9l5-5 5 5'/%3E%3Cpath d='M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4'/%3E%3C/svg%3E")}
 .i-review{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='5'/%3E%3Cpath d='M10 8.5v7l6-3.5z'/%3E%3C/svg%3E")}
 .i-settings{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 7h9M19 7h1M4 17h3M13 17h7'/%3E%3Ccircle cx='16' cy='7' r='2.5'/%3E%3Ccircle cx='10' cy='17' r='2.5'/%3E%3C/svg%3E")}
+.i-favs,.i-star-fill{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3L12 17.3l-5.7 3 1.1-6.3L2.8 9.5l6.4-.9z'/%3E%3C/svg%3E")}
+.i-star{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3L12 17.3l-5.7 3 1.1-6.3L2.8 9.5l6.4-.9z'/%3E%3C/svg%3E")}
+.i-download{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7 10l5 5 5-5'/%3E%3Cpath d='M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4'/%3E%3C/svg%3E")}
+.btn .ico{width:18px;height:18px}
+.btn.fav-on{color:#FACC15!important;border-color:rgba(250,204,21,.45)}
+.light .btn.fav-on{color:#B45309!important;border-color:#F59E0B}
 .side-foot{margin-top:auto;padding:12px;border-radius:14px;background:var(--surface);border:1px solid var(--line);font-size:12.5px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
 .live-dot{display:inline-flex;align-items:center;gap:8px;font-weight:600;color:var(--text);font-size:13px}
 .live-dot:before{content:'';width:8px;height:8px;border-radius:50%;background:var(--faint)}
@@ -315,20 +321,20 @@ background:radial-gradient(1100px 560px at 85% -12%,rgba(124,58,237,.10),transpa
 </div>
 </sc-if>
 
-<sc-if value="{{isReview}}" hint-placeholder-val="{{false}}">
+<sc-if value="{{isReviewish}}" hint-placeholder-val="{{false}}">
 <div class="wrap">
 <div>
-<p class="eyebrow">Daily · Review</p>
-<h1 style="margin-top: 6px">Approve today's posts</h1>
+<p class="eyebrow">{{reviewEyebrow}}</p>
+<h1 style="margin-top: 6px">{{reviewTitle}}</h1>
 <p class="sub">{{reviewSub}}</p>
 </div>
-<div class="stats">
+<sc-if value="{{isReview}}" hint-placeholder-val="{{true}}"><div class="stats">
 <span class="stat"><b>{{pendingCount}}</b>waiting</span>
 <span class="stat"><b>{{approvedCount}}</b>approved</span>
 <span class="stat"><b>{{discardedCount}}</b>discarded</span>
-</div>
+</div></sc-if>
 <sc-if value="{{noDrafts}}" hint-placeholder-val="{{false}}">
-<div class="card" style="text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 44px 20px"><span class="drop-ico" style="width: 52px; height: 52px; border-radius: 16px"><span class="ico i-review"></span></span><strong>No drafts yet</strong><span class="small">Upload today's footage to fill the queue.</span><button class="btn primary" onClick="{{goUpload}}">Go to upload</button></div>
+<div class="card" style="text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 44px 20px"><span class="drop-ico" style="width: 52px; height: 52px; border-radius: 16px"><span class="ico {{emptyIcon}}"></span></span><strong>{{emptyTitle}}</strong><span class="small">{{emptyText}}</span><button class="btn primary" onClick="{{emptyGo}}">{{emptyButton}}</button></div>
 </sc-if>
 <sc-for list="{{drafts}}" as="d" hint-placeholder-count="3">
 <article class="card draft" style="opacity: {{d.opacity}}">
@@ -341,10 +347,15 @@ background:radial-gradient(1100px 560px at 85% -12%,rgba(124,58,237,.10),transpa
 <sc-if value="{{d.hasVideo}}" hint-placeholder-val="{{false}}">
 <div class="vid" style="width: {{d.tw}}">
 <video data-src="{{d.videoUrl}}" controls preload="metadata" playsinline></video>
-<a href="{{d.downloadUrl}}" class="small" style="font-weight: 600; color: var(--link)">Download {{d.dur}} video</a>
+
 </div>
 </sc-if>
 <div style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 10px">
+<div class="row-wrap" style="gap: 8px">
+<button class="btn sm {{d.favCls}}" onClick="{{d.toggleFav}}" aria-pressed="{{d.fav}}"><span class="ico {{d.favIcon}}"></span>{{d.favLabel}}</button>
+<sc-if value="{{d.hasVideo}}" hint-placeholder-val="{{false}}"><a class="btn sm" href="{{d.downloadUrl}}" download="{{d.downloadName}}"><span class="ico i-download"></span>Download {{d.dur}}</a></sc-if>
+<sc-if value="{{d.noVideo}}" hint-placeholder-val="{{true}}"><button class="btn sm" disabled="{{true}}" title="Works in the app on your computer"><span class="ico i-download"></span>Download</button></sc-if>
+</div>
 <div class="row-wrap" style="gap: 8px; font-size: 13px">
 <span class="kind {{d.kindCls}}">{{d.kind}}</span>
 <span class="{{d.statusCls}}" style="font-weight: 600">{{d.statusLabel}}</span>
@@ -542,7 +553,7 @@ var DRAFTS = [
   { id: 'd5', kind: 'Long-form', dur: '14:20', title: 'How I plan a week of content in one hour', caption: 'My full Friday planning session: the board, the filming list, and what I cut. Chapters below.', tags: '#contentplanning #youtubetips', on: ['youtube', 'facebook'], time: 'Sat 10:00 AM', tbg: '#2B3440', long: true }
 ];
 var TEASER = { id: 't1', kind: 'Teaser', dur: '0:31', title: 'Full video: plan a week of content in one hour', caption: 'The whole Friday planning session is up now.', tags: '#contentplanning', on: ['youtube', 'instagram', 'tiktok'], time: 'Sat 12:00 PM', tbg: '#4A3B6B', teaser: true };
-function fmtSize(b) { return b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB'; }
+function fmtSize(b) { return b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB'; }
 // What each platform gets. Same rules as compose() in autocut/describe.py.
 var LIM = { youtube: [5000, 15], instagram: [2200, 5], facebook: [5000, 10], tiktok: [2200, 8] };
 function tagList(t) {
@@ -804,12 +815,14 @@ class Component extends DCLogic {
     var lost = function (msg) {
       self.setState({ uploading: null, upErr: msg || (self.state.cloud ? 'Lost the connection to the server. Check your internet and try again.' : 'Lost the connection to the app. Is its black window still open?') });
     };
-    var req = function (method, url, headers, body, onDone) {
+    var req = function (method, url, headers, body, onDone, onProgress) {
       var xhr = new XMLHttpRequest();
       xhr.open(method, url);
       Object.keys(headers).forEach(function (k) { xhr.setRequestHeader(k, headers[k]); });
       xhr.onload = function () { var j = {}; try { j = JSON.parse(xhr.responseText); } catch (e) {} onDone(xhr.status, j, xhr); };
       xhr.onerror = function () { onDone(0, {}, xhr); };
+      // Must be attached before send(): browsers only report upload progress to listeners that existed at send time.
+      if (onProgress) xhr.upload.onprogress = onProgress;
       xhr.send(body);
       return xhr;
     };
@@ -830,16 +843,17 @@ class Component extends DCLogic {
         return send(id, 0);
       }
       var end = Math.min(offset + PIECE, file.size);
-      var xhr = req('PUT', 'api/uploads/' + id + '?offset=' + offset + (files.length > 1 ? '&part=' + part : ''), {}, file.slice(offset, end), function (st, j) {
-        if (st === 200) { tries = 0; return send(id, j.size); }
+      var shown = function (sent) {
+        sent = Math.min(sent, total);
+        var pct = Math.min(99, Math.floor(100 * sent / total));
+        if (pct !== self.state.upPct || Math.abs(sent - (self.state.upSent || 0)) > 2e6) self.setState({ upPct: pct, upSent: sent });
+      };
+      req('PUT', 'api/uploads/' + id + '?offset=' + offset + (files.length > 1 ? '&part=' + part : ''), {}, file.slice(offset, end), function (st, j) {
+        if (st === 200) { tries = 0; shown(done + j.size); return send(id, j.size); }
         if (st === 409 && typeof j.size === 'number') return send(id, j.size);
         if (tries++ < 6) return setTimeout(function () { send(id, typeof j.size === 'number' ? j.size : offset); }, 2000 * tries);
         lost(j.error);
-      });
-      xhr.upload.onprogress = function (e) {
-        var sent = Math.min(done + offset + e.loaded, total), pct = Math.min(99, Math.floor(100 * sent / total));
-        if (pct !== self.state.upPct || sent - (self.state.upSent || 0) > 2e6) self.setState({ upPct: pct, upSent: sent });
-      };
+      }, function (e) { shown(done + offset + e.loaded); });
     };
     var head = {
       'X-Filename': encodeURIComponent(file.name),
@@ -1095,11 +1109,14 @@ class Component extends DCLogic {
             from: 'From ' + (dr.source && (j.sources || []).length > 1 ? dr.source : j.name) + ' · ' + when + ((dr.picker || j.plan_source) === 'heuristic' ? ' · simple picker' : ''),
             why: ['claude', 'visual', 'mix'].indexOf(dr.picker || j.plan_source) >= 0 ? dr.reason : '',
             videoUrl: 'media/' + j.id + '/' + encodeURIComponent(dr.file) + '#t=0.1',
-            downloadUrl: 'media/' + j.id + '/' + encodeURIComponent(dr.file) + '?download=1'
+            downloadUrl: 'media/' + j.id + '/' + encodeURIComponent(dr.file) + '?download=1',
+            downloadName: j.id + '-' + dr.file
           });
         });
       });
     }
+    var favOf = function (d) { return d.live ? !!d.server.fav : !!self.draftState(d.id).fav; };
+    var nFavs = list.filter(favOf).length;
     var counts = { pending: 0, approved: 0, discarded: 0 };
     var soc = s.social;
     var drafts = list.map(function (d) {
@@ -1176,7 +1193,9 @@ class Component extends DCLogic {
         opacity: dst.status === 'discarded' ? '0.5' : '1',
         isEditing: dst.editing, notEditing: !dst.editing,
         isPending: dst.status === 'pending', isDone: dst.status !== 'pending',
-        hasVideo: !!d.live, noVideo: !d.live, videoUrl: d.videoUrl || '', downloadUrl: d.downloadUrl || '',
+        hasVideo: !!d.live, noVideo: !d.live, videoUrl: d.videoUrl || '', downloadUrl: d.downloadUrl || '', downloadName: d.downloadName || '',
+        fav: favOf(d), favIcon: favOf(d) ? 'i-star-fill' : 'i-star', favLabel: favOf(d) ? 'Favorite' : 'Add to favorites', favCls: favOf(d) ? 'fav-on' : '',
+        toggleFav: function () { setD({ fav: favOf(d) ? '' : '1' }); },
         from: d.from || '', why: d.why || '', canTrim: !d.live,
         showTikTok: hasTT && dst.status === 'pending', tkPrivacy: dst.priv, blocked: blocked,
         approveLabel: d.live ? (remaining.length ? 'Approve and post to ' + remaining.map(nameOf).join(', ') : 'Approve (no accounts connected)') : hasTT ? (blocked ? 'Pick TikTok audience first' : 'Approve, incl. TikTok') : 'Approve',
@@ -1229,6 +1248,7 @@ class Component extends DCLogic {
     var navItems = [
       { section: 'Daily', key: 'upload', label: 'Upload', short: 'Upload', badge: busy ? 'working' : upDone && !s.live ? 'done' : '' },
       { key: 'review', label: 'Review queue', short: 'Review', badge: counts.pending ? String(counts.pending) : '', hot: !!counts.pending },
+      { key: 'favs', label: 'Favorites', short: 'Favorites', badge: nFavs ? String(nFavs) : '' },
       { section: 'Setup', key: 'connect', label: 'Accounts', short: 'Accounts', badge: nConn + '/' + live.length },
       { key: 'onboard', label: 'Questions', short: 'Setup', badge: (s.ob + 1) + '/4' },
       { key: 'settings', label: 'Settings', short: 'Settings', badge: '' }
@@ -1276,12 +1296,12 @@ class Component extends DCLogic {
     return {
       themeCls: this.isLight(st.theme) ? 'light' : '',
       nav: navItems.map(navMap),
-      tabbar: [navItems[0], navItems[1], navItems[2], navItems[4]].map(navMap),
+      tabbar: [navItems[0], navItems[1], navItems[2], navItems[3], navItems[5]].map(navMap),
       liveCls: s.live ? 'on' : '',
       statusTitle: s.live ? 'Running on ' + (s.cloud ? 'your server' : 'your computer') : 'Clickable preview',
       statusText: s.live ? 'Uploads are cut for real. Approved drafts post only to the accounts you connect.' : 'Fake data. Nothing connects to a real account or posts anywhere.',
       statusShort: s.live ? 'Live' : 'Preview',
-      isOnboard: s.screen === 'onboard', isConnect: s.screen === 'connect', isUpload: s.screen === 'upload', isReview: s.screen === 'review', isSettings: s.screen === 'settings',
+      isOnboard: s.screen === 'onboard', isConnect: s.screen === 'connect', isUpload: s.screen === 'upload', isReview: s.screen === 'review', isFavs: s.screen === 'favs', isReviewish: s.screen === 'review' || s.screen === 'favs', isSettings: s.screen === 'settings',
       obNum: s.ob + 1, obTitle: OB[s.ob][0], obSub: OB[s.ob][1],
       obDots: OB.map(function (_, i) { return { cls: i <= s.ob ? 'on' : '' }; }),
       obQuestions: obQ, obCanBack: s.ob > 0, obIsLast: s.ob === 3,
@@ -1388,7 +1408,7 @@ class Component extends DCLogic {
           : job.plan_source === 'mix' ? 'Talking videos were cut around the speech' + ((job.videos || []).some(function (v) { return v.picker === 'claude'; }) ? ' (Claude picked the moments)' : '') + ((job.videos || []).some(function (v) { return !v.speech; }) ? '; videos without talking by movement, scene changes and sound.' : '.')
           : 'Moments and titles were chosen by Claude.')
         : 'A notification would tell you this on your phone.',
-      reviewSub: s.live ? (nConn ? 'Watch each draft, fix the title, caption, description and hashtags under Edit text, then approve or discard. Approving uploads it right away to the connected accounts shown on it.' : 'Watch each draft, fix the title and caption, then approve or discard. No accounts are connected yet, so approving only marks a draft.') : 'Nothing goes out until you approve it. Approved posts drop into the schedule at the times shown.',
+      reviewSub: s.screen === 'favs' ? 'Videos you starred. Download them any time, or open Review to post them.' : s.live ? (nConn ? 'Watch each draft, fix the title, caption, description and hashtags under Edit text, then approve or discard. Approving uploads it right away to the connected accounts shown on it.' : 'Watch each draft, fix the title and caption, then approve or discard. No accounts are connected yet, so approving only marks a draft.') : 'Nothing goes out until you approve it. Approved posts drop into the schedule at the times shown.',
       hasKey: s.hasKey, keyDraft: s.keyDraft,
       pairCode: s.pairCode || '', lanAddr: s.lanAddr || '',
       stayNote: s.cloud ? 'It goes only to your own cloud server.' : 'It stays on this computer.',
@@ -1398,7 +1418,15 @@ class Component extends DCLogic {
       onKey: function (e) { self.setState({ keyDraft: e.target.value }); },
       saveKey: function () { self.saveKey(s.keyDraft.trim()); },
       clearKey: function () { self.saveKey(''); },
-      drafts: drafts, noDrafts: drafts.length === 0,
+      drafts: s.screen === 'favs' ? drafts.filter(function (d) { return d.fav; }) : drafts,
+      noDrafts: s.screen === 'favs' ? !drafts.some(function (d) { return d.fav; }) : drafts.length === 0,
+      reviewEyebrow: s.screen === 'favs' ? 'Library · Favorites' : 'Daily · Review',
+      reviewTitle: s.screen === 'favs' ? 'Your favorite videos' : "Approve today's posts",
+      emptyIcon: s.screen === 'favs' ? 'i-favs' : 'i-review',
+      emptyTitle: s.screen === 'favs' ? 'No favorites yet' : 'Nothing to review yet',
+      emptyText: s.screen === 'favs' ? 'Tap the star on any video in Review to keep it here.' : 'Upload a video and the drafts show up here when cutting is done.',
+      emptyButton: s.screen === 'favs' ? 'Go to Review' : 'Upload a video',
+      emptyGo: go(s.screen === 'favs' ? 'review' : 'upload'),
       pendingCount: counts.pending, approvedCount: counts.approved, discardedCount: counts.discarded,
       settingsSub: s.live ? 'Saved on your computer, so the web app and the phone app always match.' : 'Changes are saved in this browser. In the real app they are saved on your computer and shared with the phone app.',
       setTabs: TABS.map(function (t) { return { label: t[1], on: s.setTab === t[0], pick: function () { self.setState({ setTab: t[0] }); } }; }),
