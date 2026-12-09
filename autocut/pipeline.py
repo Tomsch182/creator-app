@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Callable
 
 from .highlights import Clip, make_plan
-from .render import (add_music, join, keep_intervals, probe, render_longform, render_piece, render_short,
+from .render import (add_music, join, reporting, keep_intervals, probe, render_longform, render_piece, render_short,
                      words_in, write_captions)
 from .transcribe import Segment, load_wav, transcribe
 from . import visual
@@ -45,7 +45,7 @@ def slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:40] or "clip"
 
 
-def _noop(step: int, label: str) -> None:
+def _noop(step: int, label: str, frac: float | None = None) -> None:
     pass
 
 
@@ -147,7 +147,7 @@ def reel_bites(sources: list[Source], max_total: float) -> list[tuple[Source, fl
 
 
 def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
-             progress: Callable[[int, str], None] = _noop, music: Path | None = None) -> dict:
+             progress: Callable[..., None] = _noop, music: Path | None = None) -> dict:
     """videos: (file, original name) in the order they should appear. Returns a manifest dict:
     {plan_source, duration, drafts: [...]}. Also writes out/plan.json."""
     t0 = time.time()
@@ -164,23 +164,31 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
         except (subprocess.CalledProcessError, KeyError, IndexError, ValueError):
             raise RuntimeError(f"Couldn't read {name}. It may be damaged or only partly copied; "
                                "try exporting it again as MP4 or MOV.") from None
-        progress(1, _label("Transcribing", i, total))
-        segs = transcribe(video, work, opts.whisper_model, opts.language)
+        label = _label("Transcribing", i, total)
+        progress(1, label, (i - 1) / total)
+        segs = transcribe(video, work, opts.whisper_model, opts.language,
+                          on_progress=lambda f, i=i, label=label: progress(1, label, (i - 1 + f) / total))
         sources.append(Source(video, name, duration, w, h, work, segs))
 
     n = opts.shorts if opts.make_shorts else 0
     for i, src in enumerate(sources, 1):
-        progress(2, _label("Finding the strongest moments", i, total))
+        progress(2, _label("Finding the strongest moments", i, total), (i - 1) / total)
         analyse(src, opts, n)
+        progress(2, _label("Finding the strongest moments", i, total), i / total)
     (out / "plan.json").write_text(json.dumps([
         {"name": s.name, "speech": s.speech, "picker": s.plan_source, "keep": s.keep,
          "shorts": [asdict(c) for c in s.shorts]} for s in sources], indent=2))
 
     drafts = []
-    progress(3, "Cutting shorts and reframing to 9:16")
-    for i, (src, clip) in enumerate(pick_round_robin(sources, n), 1):
+    picks = pick_round_robin(sources, n)
+    reel = multi and n and opts.combine
+    jobs = len(picks) + (1 if reel else 0) or 1   # the reel counts as one more short
+    progress(3, "Cutting shorts and reframing to 9:16", 0.0)
+    for i, (src, clip) in enumerate(picks, 1):
         fname = f"short_{i:02d}_{slug(clip.title)}.mp4"
-        render_short(src.video, clip, src.segments, out / fname, captions=opts.captions and src.speech)
+        cut = lambda f, i=i: progress(3, f"Cutting short {i} of {len(picks)}", (i - 1 + f) / jobs)
+        with reporting(cut, clip.end - clip.start + 0.4):
+            render_short(src.video, clip, src.segments, out / fname, captions=opts.captions and src.speech)
         if music and not src.speech:
             _with_music(out / fname, music)
         drafts.append({
@@ -190,8 +198,8 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
             "title": clip.title, "caption": clip.hook, "reason": clip.reason, "picker": src.plan_source,
         })
 
-    if multi and n and opts.combine:
-        progress(3, "Making a highlight reel from all videos")
+    if reel:
+        progress(3, "Making a highlight reel from all videos", len(picks) / jobs)
         bites = reel_bites(sources, opts.max_seconds)
         if len(bites) >= 2:
             pieces = []
@@ -201,6 +209,7 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
                 if opts.captions and src.speech:
                     ass = piece.with_suffix(".ass")
                     write_captions(words_in(src.segments, a, b), a, ass)
+                progress(3, "Making a highlight reel from all videos", (len(picks) + k / len(bites)) / jobs)
                 render_piece(src.video, a, b, piece, (1080, 1920), ass)
                 pieces.append(piece)
             join(pieces, out / "reel.mp4", out / ".work")
@@ -215,10 +224,11 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
             })
 
     if opts.make_longform:
-        progress(4, "Editing the long-form video")
+        progress(4, "Editing the long-form video", 0.0)
         if not multi:
             src = sources[0]
-            render_longform(src.video, src.keep, out / "longform.mp4", src.work)
+            with reporting(lambda f: progress(4, "Editing the long-form video", f), sum(b - a for a, b in src.keep)):
+                render_longform(src.video, src.keep, out / "longform.mp4", src.work)
         else:
             # GUESS: the compilation takes the shape most of the videos have; the others get black bars.
             # Weighted by length, so a long landscape video isn't squeezed into an upright edit by two short clips.
@@ -226,12 +236,17 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
             size = (1080, 1920) if upright else (1920, 1080)
             parts = []
             for i, src in enumerate(sources, 1):
-                progress(4, _label("Editing the long-form video", i, total))
+                label = _label("Editing the long-form video", i, total)
                 part = out / ".work" / f"long_{i:02d}.mp4"
-                render_longform(src.video, src.keep, part, src.work, size)
+                # the joining at the end counts as one more video
+                step = lambda f, i=i, label=label: progress(4, label, (i - 1 + f) / (total + 1))
+                with reporting(step, sum(b - a for a, b in src.keep)):
+                    render_longform(src.video, src.keep, part, src.work, size)
                 parts.append(part)
-            progress(4, "Joining the videos into one")
-            join(parts, out / "longform.mp4", out / ".work")
+            progress(4, "Joining the videos into one", total / (total + 1))
+            with reporting(lambda f: progress(4, "Joining the videos into one", (total + f) / (total + 1)),
+                           sum(b - a for s in sources for a, b in s.keep)):
+                join(parts, out / "longform.mp4", out / ".work")
         if music and not any(s.speech for s in sources):
             _with_music(out / "longform.mp4", music)
         raw = sum(s.duration for s in sources)
@@ -272,7 +287,7 @@ def _with_music(video: Path, music: Path) -> None:
     tmp.replace(video)
 
 
-def run(video: Path, out: Path, opts: Options, progress: Callable[[int, str], None] = _noop,
+def run(video: Path, out: Path, opts: Options, progress: Callable[..., None] = _noop,
         name: str | None = None, music: Path | None = None) -> dict:
     """A single video (kept for the command line and older callers)."""
     return run_many([(video, name or video.name)], out, opts, progress, music)

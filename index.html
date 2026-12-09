@@ -395,9 +395,22 @@ background:radial-gradient(1100px 560px at 85% -12%,rgba(124,58,237,.10),transpa
 <button class="btn" onClick="{{d.toggleEdit}}">Edit text</button>
 <sc-if value="{{d.canTrim}}" hint-placeholder-val="{{true}}"><button class="btn" onClick="{{d.trim}}">{{d.trimLabel}}</button></sc-if>
 <button class="btn ghost" onClick="{{d.discard}}">Discard</button>
+<button class="btn ghost fg-err" onClick="{{d.askDelete}}">Delete</button>
 </div>
 </sc-if>
-<sc-if value="{{d.isDone}}" hint-placeholder-val="{{false}}"><div class="row-wrap" style="gap: 8px"><sc-if value="{{d.canRepost}}" hint-placeholder-val="{{false}}"><button class="btn primary" onClick="{{d.repost}}">{{d.repostLabel}}</button></sc-if><button class="btn" onClick="{{d.undo}}">{{d.undoLabel}}</button></div></sc-if>
+<sc-if value="{{d.isDone}}" hint-placeholder-val="{{false}}"><div class="row-wrap" style="gap: 8px"><sc-if value="{{d.canRepost}}" hint-placeholder-val="{{false}}"><button class="btn primary" onClick="{{d.repost}}">{{d.repostLabel}}</button></sc-if><button class="btn" onClick="{{d.undo}}">{{d.undoLabel}}</button><button class="btn ghost fg-err" onClick="{{d.askDelete}}">Delete</button></div></sc-if>
+<sc-if value="{{d.confirming}}" hint-placeholder-val="{{false}}">
+<div role="alertdialog" aria-label="Delete video" class="note err stack" style="gap: 10px">
+<strong>Delete this video?</strong>
+<span style="color: var(--text)">{{d.delNote}}</span>
+<sc-if value="{{d.delErr}}" hint-placeholder-val="{{false}}"><span>{{d.delErr}}</span></sc-if>
+<div class="row-wrap" style="gap: 8px">
+<button class="btn sm" style="background: #DC2626; border-color: #DC2626; color: #fff !important" onClick="{{d.doDelete}}">Delete video</button>
+<sc-if value="{{d.canDeleteAll}}" hint-placeholder-val="{{false}}"><button class="btn sm" onClick="{{d.doDeleteAll}}">Delete all {{d.allCount}} from this upload</button></sc-if>
+<button class="btn sm ghost" onClick="{{d.cancelDelete}}">Cancel</button>
+</div>
+</div>
+</sc-if>
 </div>
 </article>
 </sc-for>
@@ -787,7 +800,7 @@ class Component extends DCLogic {
     var file = files[0], part = 0, done = 0;
     var total = files.reduce(function (a, f) { return a + f.size; }, 0);
     var opts = this.liveOptions(), PIECE = 8 * 1024 * 1024, tries = 0;
-    this.setState({ uploading: { name: files.length > 1 ? files.length + ' videos' : file.name, size: total }, upPct: 0, upErr: '', jobId: null });
+    this.setState({ uploading: { name: files.length > 1 ? files.length + ' videos' : file.name, size: total }, upPct: 0, upSent: 0, upFinishing: false, upErr: '', jobId: null });
     var lost = function (msg) {
       self.setState({ uploading: null, upErr: msg || (self.state.cloud ? 'Lost the connection to the server. Check your internet and try again.' : 'Lost the connection to the app. Is its black window still open?') });
     };
@@ -812,7 +825,7 @@ class Component extends DCLogic {
     var send = function (id, offset) {
       if (offset >= file.size) {
         tries = 0;
-        if (part + 1 >= files.length) return finish(id);
+        if (part + 1 >= files.length) { self.setState({ upPct: 100, upSent: total, upFinishing: true }); return finish(id); }
         done += file.size; part += 1; file = files[part];
         return send(id, 0);
       }
@@ -824,8 +837,8 @@ class Component extends DCLogic {
         lost(j.error);
       });
       xhr.upload.onprogress = function (e) {
-        var pct = Math.floor(100 * (done + offset + e.loaded) / total);
-        if (pct !== self.state.upPct) self.setState({ upPct: Math.min(pct, 99) });
+        var sent = Math.min(done + offset + e.loaded, total), pct = Math.min(99, Math.floor(100 * sent / total));
+        if (pct !== self.state.upPct || sent - (self.state.upSent || 0) > 2e6) self.setState({ upPct: pct, upSent: sent });
       };
     };
     var head = {
@@ -1065,6 +1078,7 @@ class Component extends DCLogic {
     if (upDone && st.promo && st.teasers !== '1') {
       for (var t = 2; t <= Number(st.teasers); t++) list.push(Object.assign({}, TEASER, { id: 't' + t, title: 'Teaser ' + t + ': the planning board walkthrough', dur: '0:2' + (t + 2), time: t === 2 ? 'Sun 12:00 PM' : 'Mon 12:00 PM' }));
     }
+    if (!s.live) list = list.filter(function (d) { return !self.draftState(d.id).gone; });
     if (!s.live) list = list.map(function (d) { return Object.assign({}, d, { on: target(!!d.long).filter(function (k) { return d.on.indexOf(k) >= 0 || d.teaser; }) }); });
     if (s.live) {
       s.jobs.forEach(function (j) {
@@ -1189,6 +1203,23 @@ class Component extends DCLogic {
           }
         },
         discard: function () { setD({ status: 'discarded', editing: false }); },
+        confirming: s.confirmDel === d.id, delErr: s.confirmDel === d.id ? s.delErr || '' : '',
+        delNote: d.live ? (anyPosted ? 'It is removed from this app and from your computer. Copies already posted on a platform stay online; delete those in the platform\'s own app.' : 'It is removed from this app and from your computer. This can\'t be undone.') : 'It is removed from the review queue.',
+        allCount: d.live ? (s.jobs.filter(function (j) { return j.id === d.jobId; })[0] || { drafts: [] }).drafts.length : list.length,
+        canDeleteAll: d.live ? (s.jobs.filter(function (j) { return j.id === d.jobId; })[0] || { drafts: [] }).drafts.length > 1 : list.length > 1,
+        askDelete: function () { self.setState({ confirmDel: d.id, delErr: '' }); },
+        cancelDelete: function () { self.setState({ confirmDel: null, delErr: '' }); },
+        doDelete: function () {
+          if (!d.live) { self.setDraft(d.id, { gone: true }); self.setState({ confirmDel: null }); return; }
+          self.api('DELETE', 'api/jobs/' + d.jobId + '/drafts/' + d.draftId).then(function (job) { self.putJob(job); self.setState({ confirmDel: null }); })
+            .catch(function (e) { self.setState({ delErr: 'Could not delete: ' + e.message }); });
+        },
+        doDeleteAll: function () {
+          if (!d.live) { list.forEach(function (x) { self.setDraft(x.id, { gone: true }); }); self.setState({ confirmDel: null }); return; }
+          self.api('DELETE', 'api/jobs/' + d.jobId).then(function () {
+            self.setState({ confirmDel: null, jobs: self.state.jobs.filter(function (j) { return j.id !== d.jobId; }), jobId: self.state.jobId === d.jobId ? null : self.state.jobId });
+          }).catch(function (e) { self.setState({ delErr: 'Could not delete: ' + e.message }); });
+        },
         undo: function () { setD({ status: 'pending' }); }
       };
     });
@@ -1231,6 +1262,13 @@ class Component extends DCLogic {
     if (opts.combine) summaryChips.push('Highlight reel');
     if (opts.music) summaryChips.push('Music');
     var at = s.live ? (s.uploading ? 0 : !job ? -1 : job.status === 'done' ? STEPS.length : job.status === 'queued' ? 1 : Math.max(job.step, 1)) : s.up;
+    // How far the running step is, 0-100. The cutter reports it; for the steps that wait on one Claude answer
+    // (no way to measure), estimate from the time spent so far, never past 95%.
+    var stepPct = 0;
+    if (s.live && job && job.status === 'running') {
+      if (job.step_pct != null) stepPct = job.step_pct;
+      else if (job.step_started) stepPct = Math.min(95, Math.round(100 * (Date.now() / 1000 - job.step_started) / 30));
+    } else if (!s.live && s.up >= 0 && s.up < STEPS.length) stepPct = s.up === 0 ? 0 : 50;
     var navMap = function (n) {
       var cur = s.screen === n.key;
       return { section: n.section || '', key: n.key, label: n.label, short: n.short, badge: n.badge, badgeCls: n.hot ? 'hot' : '', count: n.hot ? n.badge : '', go: go(n.key), current: cur ? 'page' : 'false' };
@@ -1318,7 +1356,7 @@ class Component extends DCLogic {
       upName: s.uploading ? s.uploading.name : job ? job.name : '2026-12-09_morning.mov',
       upMeta: s.live ? fmtSize(s.uploading ? s.uploading.size : job ? job.size : 0) : '38 min · 4.1 GB',
       showBar: !upDone && at >= 0,
-      barPct: Math.round(100 * Math.max(0, at === 0 && s.live ? s.upPct / 100 * 0.2 : at / STEPS.length)),
+      barPct: at === 0 && s.live ? s.upPct : Math.round(100 * Math.max(0, (at + (at > 0 && at < STEPS.length ? stepPct / 100 : 0)) / STEPS.length)),
       upHint: s.live && job && (job.status === 'running' || job.status === 'queued')
         ? (job.status === 'queued' ? 'Waiting for the video before this one to finish.' : 'This runs on ' + (s.cloud ? 'your cloud server' : 'your computer') + ' and takes roughly as long as the video itself. The first video also downloads the speech model. You can leave this page; the drafts appear in Review when done.')
         : '',
@@ -1336,8 +1374,9 @@ class Component extends DCLogic {
         if (s.live && job && !job.options.make_shorts && i === 3) label = 'Cutting shorts (skipped: long-form only)';
         if (s.live && job && !job.options.make_longform && i === 4) label = 'Editing the long-form video (skipped: shorts only)';
         var done = at > i, active = at === i;
-        var vid = job && /video \d+ of \d+/.exec(job.step_label || '');
-        var state = done ? 'Done' : active ? (s.live && i === 0 ? s.upPct + '%' : job && job.status === 'queued' ? 'Waiting…' : vid ? 'Working on ' + vid[0] + '…' : 'Working…') : '';
+        var vid = job && /(video|short) \d+ of \d+/.exec(job.step_label || '');
+        var state = done ? 'Done' : active ? (s.live && i === 0 ? (s.upFinishing ? 'Finishing…' : s.upPct + '% · ' + fmtSize(s.upSent || 0) + ' of ' + fmtSize(s.uploading ? s.uploading.size : 0))
+          : job && job.status === 'queued' ? 'Waiting…' : stepPct + '%' + (vid ? ' · ' + vid[0] : '')) : '';
         return { label: label, mark: done ? '✓' : '', state: state, cls: done ? 'done' : active ? 'active' : '' };
       }),
       readySummary: s.live

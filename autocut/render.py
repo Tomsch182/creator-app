@@ -4,15 +4,83 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import tempfile
+import threading
 from pathlib import Path
 
 from .highlights import Clip
 from .transcribe import Segment, Word, has_audio
 
 
+
+# ---------- progress ----------
+# While the pipeline wraps a render in `reporting(fn, seconds)`, every ffmpeg run reports how much of the expected
+# output it has written (0..1) to fn, read from ffmpeg's own -progress output.
+_report: tuple | None = None
+
+
+class reporting:
+    def __init__(self, fn, seconds: float):
+        self.fn, self.seconds = fn, seconds
+
+    def __enter__(self):
+        global _report
+        self.prev, _report = _report, (self.fn, self.seconds)
+        return self
+
+    def __exit__(self, *exc):
+        global _report
+        _report = self.prev
+
+
+def _ff(cmd: list[str], **kw):
+    """subprocess.run, plus progress reports for ffmpeg while `reporting` is active."""
+    if not _report or cmd[0] != "ffmpeg" or _report[1] <= 0:
+        return subprocess.run(cmd, **kw)
+    fn, total = _report
+    fd, name = tempfile.mkstemp(prefix="ffprog_", suffix=".txt")
+    os.close(fd)
+    prog = Path(name)
+    cmd = cmd[:1] + ["-progress", str(prog), "-nostats"] + cmd[1:]
+    stop = threading.Event()
+
+    def watch():
+        last = -1.0
+        while not stop.wait(0.7):
+            try:
+                txt = prog.read_text(errors="ignore")
+            except OSError:
+                continue
+            i = max(txt.rfind("out_time_us="), txt.rfind("out_time_ms="))  # both are microseconds
+            if i < 0:
+                continue
+            try:
+                us = int(txt[i:].split("=", 1)[1].split()[0])
+            except (ValueError, IndexError):
+                continue
+            f = min(max(us / 1e6 / total, 0.0), 1.0)
+            if f - last >= 0.01:
+                last = f
+                try:
+                    fn(f)
+                except Exception:
+                    pass
+
+    t = threading.Thread(target=watch, daemon=True)
+    t.start()
+    try:
+        return subprocess.run(cmd, **kw)
+    finally:
+        stop.set()
+        t.join(2)
+        try:
+            prog.unlink()
+        except OSError:
+            pass
+
 def probe(video: Path) -> tuple[int, int, float]:
     """Display width, height (rotation applied, e.g. upright phone video) and duration."""
-    out = subprocess.run(
+    out = _ff(
         ["ffprobe", "-v", "error", "-select_streams", "v:0",
          "-show_entries", "stream=width,height:stream_tags=rotate:stream_side_data=rotation:format=duration",
          "-of", "json", str(video)],
@@ -37,7 +105,7 @@ ENCODE = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "y
 
 def frame_rate(video: Path) -> int:
     """Average frame rate rounded to a whole number (24..60), 30 if unknown."""
-    out = subprocess.run(
+    out = _ff(
         ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate",
          "-of", "csv=p=0", str(video)], capture_output=True, text=True,
     ).stdout.strip()
@@ -139,7 +207,7 @@ def render_short(video: Path, clip: Clip, segments: list[Segment], out: Path, ca
         # Run ffmpeg from the clip's folder and give the subtitle file by bare name instead.
         vf += f",ass={ass.name}"
     sound = [] if has_audio(video) else SILENCE + ["-map", "0:v", "-map", "1:a", "-shortest"]
-    subprocess.run(
+    _ff(
         ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{start:.3f}", "-to", f"{end:.3f}", "-i", str(Path(video).resolve())]
         + sound + ["-vf", vf] + ENCODE + [out.name],
         check=True, cwd=out.resolve().parent, capture_output=True, text=True,
@@ -158,7 +226,7 @@ def render_piece(video: Path, start: float, end: float, out: Path, size: tuple[i
     if captions_ass is not None:
         vf += f",ass={captions_ass.name}"
     sound = [] if has_audio(video) else SILENCE + ["-map", "0:v", "-map", "1:a", "-shortest"]
-    subprocess.run(
+    _ff(
         ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{start:.3f}", "-to", f"{end:.3f}", "-i", str(Path(video).resolve())]
         + sound + ["-vf", vf, "-af", "aresample=48000"] + ENCODE + [out.name],
         check=True, cwd=out.resolve().parent, capture_output=True, text=True,
@@ -181,7 +249,7 @@ def add_music(video: Path, music: Path, out: Path) -> None:
     """Replace the sound with a music track (looped if short), fading in and out."""
     _, _, dur = probe(video)
     fade = min(1.5, dur / 4)
-    subprocess.run(
+    _ff(
         ["ffmpeg", "-y", "-loglevel", "error", "-i", str(video.resolve()), "-stream_loop", "-1", "-i", str(music.resolve()),
          "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-t", f"{dur:.3f}",
          "-af", f"afade=t=in:d=0.3,afade=t=out:st={max(dur - fade, 0):.3f}:d={fade:.3f}",
@@ -194,13 +262,13 @@ def _run_graph(head: list[str], graph: str, rest: list[str], script: Path) -> No
     script.write_text(graph, encoding="utf-8")
     # ffmpeg 8 removed -filter_complex_script in favour of "-/filter_complex <file>" (added in 7.1).
     try:
-        subprocess.run(head + ["-/filter_complex", str(script.resolve())] + rest,
+        _ff(head + ["-/filter_complex", str(script.resolve())] + rest,
                        check=True, capture_output=True, text=True)
     except subprocess.CalledProcessError as e:
         err = (e.stderr or "").lower()
         if "unrecognized option" not in err and "option not found" not in err:
             raise
-        subprocess.run(head + ["-filter_complex_script", str(script.resolve())] + rest,
+        _ff(head + ["-filter_complex_script", str(script.resolve())] + rest,
                        check=True, capture_output=True, text=True)
 
 

@@ -50,7 +50,9 @@ def load_wav(wav: Path):
     return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
 
 
-def transcribe(video: Path, workdir: Path, model_size: str = "small", language: str | None = None) -> list[Segment]:
+def transcribe(video: Path, workdir: Path, model_size: str = "small", language: str | None = None,
+               on_progress=None) -> list[Segment]:
+    """on_progress(fraction) is called as the speech is worked through (0..1)."""
     cache = workdir / "transcript.json"
     if cache.exists():
         raw = json.loads(cache.read_text())
@@ -66,9 +68,12 @@ def transcribe(video: Path, workdir: Path, model_size: str = "small", language: 
 
     model = WhisperModel(model_size, device="cpu", compute_type="int8")
     # Pass the samples, not the path: faster-whisper's own decoder (PyAV) breaks with av>=19.
-    segs, _info = model.transcribe(load_wav(wav), language=language, word_timestamps=True, vad_filter=True)
+    segs, info = model.transcribe(load_wav(wav), language=language, word_timestamps=True, vad_filter=True)
     out: list[Segment] = []
+    total = getattr(info, "duration", 0) or 0
     for i, s in enumerate(segs):
+        if on_progress and total:
+            on_progress(min(s.end / total, 1.0))
         words = [Word(w.start, w.end, w.word.strip()) for w in (s.words or [])]
         out.append(Segment(i, s.start, s.end, s.text.strip(), words))
     cache.write_text(json.dumps([asdict(s) for s in out], indent=1))
