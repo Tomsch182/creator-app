@@ -179,6 +179,7 @@ def keywords(text: str, n: int = 4) -> list[str]:
     """Most repeated words. Words written with a capital mid-sentence (German nouns, names) count extra."""
     shown: dict[str, Counter] = {}
     counts: Counter = Counter()
+    nouns: set[str] = set()
     for sentence in _sentences(text) or [text]:
         for i, w in enumerate(re.findall(r"[^\W\d_]{4,}", sentence, flags=re.UNICODE)):
             k = w.lower()
@@ -186,7 +187,11 @@ def keywords(text: str, n: int = 4) -> list[str]:
                 continue
             counts[k] += 1.5 if (i > 0 and w[0].isupper()) else 1
             shown.setdefault(k, Counter())[w] += 1
+            if i > 0 and w[0].isupper():
+                nouns.add(k)
     ranked = sorted(counts, key=lambda k: (-counts[k], -len(k)))
+    if len(nouns) >= n:        # German: nouns are capitalised, and they make far better tags than adjectives
+        ranked = [k for k in ranked if k in nouns]
     return [shown[k].most_common(1)[0][0] for k in ranked][:n]
 
 
