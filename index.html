@@ -787,7 +787,7 @@ class Component extends DCLogic {
     var file = files[0], part = 0, done = 0;
     var total = files.reduce(function (a, f) { return a + f.size; }, 0);
     var opts = this.liveOptions(), PIECE = 8 * 1024 * 1024, tries = 0;
-    this.setState({ uploading: { name: files.length > 1 ? files.length + ' videos' : file.name, size: total }, upPct: 0, upErr: '', jobId: null });
+    this.setState({ uploading: { name: files.length > 1 ? files.length + ' videos' : file.name, size: total }, upPct: 0, upSent: 0, upFinishing: false, upErr: '', jobId: null });
     var lost = function (msg) {
       self.setState({ uploading: null, upErr: msg || (self.state.cloud ? 'Lost the connection to the server. Check your internet and try again.' : 'Lost the connection to the app. Is its black window still open?') });
     };
@@ -812,7 +812,7 @@ class Component extends DCLogic {
     var send = function (id, offset) {
       if (offset >= file.size) {
         tries = 0;
-        if (part + 1 >= files.length) return finish(id);
+        if (part + 1 >= files.length) { self.setState({ upPct: 100, upSent: total, upFinishing: true }); return finish(id); }
         done += file.size; part += 1; file = files[part];
         return send(id, 0);
       }
@@ -824,8 +824,8 @@ class Component extends DCLogic {
         lost(j.error);
       });
       xhr.upload.onprogress = function (e) {
-        var pct = Math.floor(100 * (done + offset + e.loaded) / total);
-        if (pct !== self.state.upPct) self.setState({ upPct: Math.min(pct, 99) });
+        var sent = Math.min(done + offset + e.loaded, total), pct = Math.min(99, Math.floor(100 * sent / total));
+        if (pct !== self.state.upPct || sent - (self.state.upSent || 0) > 2e6) self.setState({ upPct: pct, upSent: sent });
       };
     };
     var head = {
@@ -1318,7 +1318,7 @@ class Component extends DCLogic {
       upName: s.uploading ? s.uploading.name : job ? job.name : '2026-12-09_morning.mov',
       upMeta: s.live ? fmtSize(s.uploading ? s.uploading.size : job ? job.size : 0) : '38 min · 4.1 GB',
       showBar: !upDone && at >= 0,
-      barPct: Math.round(100 * Math.max(0, at === 0 && s.live ? s.upPct / 100 * 0.2 : at / STEPS.length)),
+      barPct: at === 0 && s.live ? s.upPct : Math.round(100 * Math.max(0, at / STEPS.length)),
       upHint: s.live && job && (job.status === 'running' || job.status === 'queued')
         ? (job.status === 'queued' ? 'Waiting for the video before this one to finish.' : 'This runs on ' + (s.cloud ? 'your cloud server' : 'your computer') + ' and takes roughly as long as the video itself. The first video also downloads the speech model. You can leave this page; the drafts appear in Review when done.')
         : '',
@@ -1337,7 +1337,7 @@ class Component extends DCLogic {
         if (s.live && job && !job.options.make_longform && i === 4) label = 'Editing the long-form video (skipped: shorts only)';
         var done = at > i, active = at === i;
         var vid = job && /video \d+ of \d+/.exec(job.step_label || '');
-        var state = done ? 'Done' : active ? (s.live && i === 0 ? s.upPct + '%' : job && job.status === 'queued' ? 'Waiting…' : vid ? 'Working on ' + vid[0] + '…' : 'Working…') : '';
+        var state = done ? 'Done' : active ? (s.live && i === 0 ? (s.upFinishing ? 'Finishing…' : s.upPct + '% · ' + fmtSize(s.upSent || 0) + ' of ' + fmtSize(s.uploading ? s.uploading.size : 0)) : job && job.status === 'queued' ? 'Waiting…' : vid ? 'Working on ' + vid[0] + '…' : 'Working…') : '';
         return { label: label, mark: done ? '✓' : '', state: state, cls: done ? 'done' : active ? 'active' : '' };
       }),
       readySummary: s.live
