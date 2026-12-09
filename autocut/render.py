@@ -161,12 +161,27 @@ def encoder_label() -> str:
 def _run_encode(head: list[str], graph: str, maps: list[str], out: Path, script: Path, cwd: Path | None = None):
     """Run one filter-graph render; if the graphics card encoder fails mid-way, redo it on the processor."""
     for gpu in ([True, False] if gpu_encoder() else [False]):
+        h = head if gpu else _no_hwaccel(head)
         try:
-            return _run_graph(head, graph, maps + encode_args(gpu) + [str(out.resolve())], script, cwd)
+            return _run_graph(h, graph, maps + encode_args(gpu) + [str(out.resolve())], script, cwd)
         except subprocess.CalledProcessError as e:
             if not gpu:
                 raise
             print(f"Graphics card encoding failed ({(e.stderr or '')[-200:]}); using the processor.")
+
+
+HWDEC = ["-hwaccel", "cuda"]
+
+
+def _no_hwaccel(head: list[str]) -> list[str]:
+    out, i = [], 0
+    while i < len(head):
+        if head[i] == "-hwaccel":
+            i += 2
+            continue
+        out.append(head[i])
+        i += 1
+    return out
 
 
 def _run_graph(head: list[str], graph: str, rest: list[str], script: Path, cwd: Path | None = None):
@@ -643,7 +658,9 @@ def render_edit(video: Path, spans: list[tuple[float, float]], out: Path, size: 
         ss = max(min(a for a, _ in mine) - 1.0, 0.0)
         to = max(b for _, b in mine) + 0.5
         seeks.append(ss)
-        head += ["-ss", f"{ss:.3f}", "-to", f"{to:.3f}", "-i", str(Path(video).resolve())]
+        # With an NVIDIA card, the card also decodes the source (phone HEVC is heavy on the processor); frames come
+        # back to the processor for cropping and captions. Falls back to all-processor if anything fails.
+        head += (HWDEC if gpu_encoder() else []) + ["-ss", f"{ss:.3f}", "-to", f"{to:.3f}", "-i", str(Path(video).resolve())]
     extra = n_lanes
     total = sum(b - a for a, b in spans)
     if not sound:
