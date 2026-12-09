@@ -310,6 +310,14 @@ background:radial-gradient(1100px 560px at 85% -12%,rgba(124,58,237,.10),transpa
 </sc-for>
 </div>
 <sc-if value="{{upHint}}" hint-placeholder-val="{{false}}"><p class="small">{{upHint}}</p></sc-if>
+<sc-if value="{{canCancel}}" hint-placeholder-val="{{false}}"><div class="row-wrap"><button class="btn sm" onClick="{{cancelJob}}" disabled="{{cancelBusy}}">{{cancelLabel}}</button></div></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{upCancelled}}" hint-placeholder-val="{{false}}">
+<div role="status" class="note stack" style="padding: 18px 20px">
+<strong>Cancelled</strong>
+<span>{{cancelledNote}}</span>
+<div class="row-wrap"><sc-if value="{{canRetryCancelled}}" hint-placeholder-val="{{false}}"><button class="btn primary" onClick="{{retry}}">Cut it again</button></sc-if><button class="btn" onClick="{{uploadAnother}}">Upload something else</button></div>
 </div>
 </sc-if>
 <sc-if value="{{upError}}" hint-placeholder-val="{{false}}">
@@ -785,7 +793,7 @@ class Component extends DCLogic {
     return this.api('GET', 'api/jobs').then(function (r) {
       var patch = { jobs: r.jobs };
       if (resume) {
-        var busy = r.jobs.filter(function (j) { return j.status === 'queued' || j.status === 'running'; })[0];
+        var busy = r.jobs.filter(function (j) { return j.status === 'queued' || j.status === 'running' || j.status === 'cancelling'; })[0];
         if (busy) { patch.jobId = busy.id; self.poll(busy.id); }
       }
       self.setState(patch);
@@ -806,7 +814,7 @@ class Component extends DCLogic {
     clearTimeout(this.pollTimer);
     this.api('GET', 'api/jobs/' + id).then(function (job) {
       self.putJob(job);
-      if (job.status === 'queued' || job.status === 'running') self.pollTimer = setTimeout(function () { self.poll(id); }, 1500);
+      if (job.status === 'queued' || job.status === 'running' || job.status === 'cancelling') self.pollTimer = setTimeout(function () { self.poll(id); }, 1500);
     }).catch(function () { self.pollTimer = setTimeout(function () { self.poll(id); }, 4000); });
   }
   liveOptions() {
@@ -837,25 +845,30 @@ class Component extends DCLogic {
     var file = files[0], part = 0, done = 0;
     var total = files.reduce(function (a, f) { return a + f.size; }, 0);
     var opts = this.liveOptions(), PIECE = 8 * 1024 * 1024, tries = 0;
+    // Cancel while sending: stop the piece in flight and tell the computer to drop what it has (see cancelUpload).
+    var ctl = this.upCtl = { cancelled: false, xhr: null, id: null };
     this.setState({ uploading: { name: files.length > 1 ? vids + (vids === 1 ? ' video' : ' videos') + (pics ? ' + ' + pics + (pics === 1 ? ' photo' : ' photos') : '') : file.name, size: total }, upPct: 0, upSent: 0, upFinishing: false, upErr: '', jobId: null });
     var lost = function (msg) {
+      if (ctl.cancelled) return;
       self.setState({ uploading: null, upErr: msg || (self.state.cloud ? 'Lost the connection to the server. Check your internet and try again.' : 'Lost the connection to the app. Is its black window still open?') });
     };
     var req = function (method, url, headers, body, onDone, onProgress) {
       var xhr = new XMLHttpRequest();
       xhr.open(method, url);
       Object.keys(headers).forEach(function (k) { xhr.setRequestHeader(k, headers[k]); });
-      xhr.onload = function () { var j = {}; try { j = JSON.parse(xhr.responseText); } catch (e) {} onDone(xhr.status, j, xhr); };
-      xhr.onerror = function () { onDone(0, {}, xhr); };
+      xhr.onload = function () { if (ctl.cancelled) return; var j = {}; try { j = JSON.parse(xhr.responseText); } catch (e) {} onDone(xhr.status, j, xhr); };
+      xhr.onerror = function () { if (!ctl.cancelled) onDone(0, {}, xhr); };
       // Must be attached before send(): browsers only report upload progress to listeners that existed at send time.
-      if (onProgress) xhr.upload.onprogress = onProgress;
+      if (onProgress) xhr.upload.onprogress = function (e) { if (!ctl.cancelled) onProgress(e); };
       xhr.send(body);
+      ctl.xhr = xhr;
       return xhr;
     };
     var finish = function (id) {
       req('POST', 'api/uploads/' + id + '/done', {}, null, function (st, j) {
         if (st === 0 && tries++ < 6) return setTimeout(function () { finish(id); }, 2000 * tries);
         if (st >= 300 || st === 0) return lost(j.error);
+        self.upCtl = null;
         self.setState({ uploading: null, jobId: j.id });
         self.putJob(j);
         self.poll(j.id);
@@ -890,8 +903,30 @@ class Component extends DCLogic {
     req('POST', 'api/uploads', head, null, function (st, j) {
       if (st === 404 && files.length === 1) return self.uploadWhole(file, opts);  // older app on the computer
       if (st >= 300 || st === 0) return lost(j.error);
+      ctl.id = j.id;
       send(j.id, 0);
     });
+  }
+  cancelUpload() {
+    var ctl = this.upCtl;
+    this.upCtl = null;
+    if (ctl) {
+      ctl.cancelled = true;
+      if (ctl.xhr) try { ctl.xhr.abort(); } catch (e) {}
+      // The computer deletes the half-sent files. If the job id isn't known yet, the empty upload is dropped after a day.
+      if (ctl.id) this.api('POST', 'api/jobs/' + ctl.id + '/cancel').catch(function () {});
+    }
+    this.setState({ uploading: null, upErr: '', jobId: null, upPct: 0, upSent: 0, upFinishing: false });
+  }
+  cancelJob(job) {
+    var self = this;
+    this.setState({ cancelBusy: true });
+    this.api('POST', 'api/jobs/' + job.id + '/cancel').then(function (j) {
+      self.setState({ cancelBusy: false });
+      if (j.status === 'deleted') { self.setState({ jobs: self.state.jobs.filter(function (x) { return x.id !== job.id; }), jobId: null }); return; }
+      self.putJob(j);
+      self.poll(j.id);
+    }).catch(function (e) { self.setState({ cancelBusy: false, upErr: 'Couldn\'t cancel: ' + e.message }); });
   }
   uploadWhole(file, opts) {
     var self = this;
@@ -1377,7 +1412,7 @@ class Component extends DCLogic {
     });
     var nShorts = list.filter(function (d) { return d.kind === 'Short'; }).length;
     var nTeasers = list.filter(function (d) { return d.teaser; }).length;
-    var busy = s.live ? (s.uploading || s.jobs.some(function (j) { return j.status === 'running' || j.status === 'queued'; })) : (s.up >= 0 && !upDone);
+    var busy = s.live ? (s.uploading || s.jobs.some(function (j) { return j.status === 'running' || j.status === 'queued' || j.status === 'cancelling'; })) : (s.up >= 0 && !upDone);
     var navItems = [
       { section: 'Daily', key: 'upload', label: 'Upload', short: 'Upload', badge: busy ? 'working' : upDone && !s.live ? 'done' : '' },
       { key: 'review', label: 'Review queue', short: 'Review', badge: counts.pending ? String(counts.pending) : '', hot: !!counts.pending },
@@ -1504,14 +1539,22 @@ class Component extends DCLogic {
       live: s.live,
       upIdleDemo: !s.live && s.up < 0,
       upIdleLive: s.live && !s.uploading && !job && !s.upErr,
-      upStarted: s.live ? !!(s.uploading || (job && job.status !== 'error')) : s.up >= 0,
+      upStarted: s.live ? !!(s.uploading || (job && job.status !== 'error' && job.status !== 'cancelled')) : s.up >= 0,
+      // Cancel: while sending (drops the upload), waiting or cutting (stops the cut, keeps the uploaded videos).
+      canCancel: s.live && !upDone && !!(s.uploading ? !s.upFinishing : job && (job.status === 'queued' || job.status === 'running' || job.status === 'cancelling')),
+      cancelBusy: !!(s.cancelBusy || (job && !s.uploading && job.status === 'cancelling')),
+      cancelLabel: !s.uploading && job && job.status === 'cancelling' ? 'Cancelling…' : s.uploading ? 'Cancel upload' : 'Cancel',
+      cancelJob: function () { if (s.uploading) self.cancelUpload(); else if (job) self.cancelJob(job); },
+      upCancelled: s.live && !s.uploading && !s.upErr && !!(job && job.status === 'cancelled'),
+      cancelledNote: 'Stopped, and the half-made videos were removed. Your uploaded footage is still on ' + (s.cloud ? 'the server' : 'this computer') + ', so you can cut it again (for example after changing Settings).',
+      canRetryCancelled: !!(job && job.status === 'cancelled'),
       upDone: upDone,
       upName: s.uploading ? s.uploading.name : job ? job.name : '2026-12-09_morning.mov',
       upMeta: s.live ? fmtSize(s.uploading ? s.uploading.size : job ? job.size : 0) : '38 min · 4.1 GB',
       showBar: !upDone && at >= 0,
       barPct: at === 0 && s.live ? s.upPct : Math.round(100 * Math.max(0, (at + (at > 0 && at < STEPS.length ? stepPct / 100 : 0)) / STEPS.length)),
-      upHint: s.live && job && (job.status === 'running' || job.status === 'queued')
-        ? (job.status === 'queued' ? 'Waiting for the video before this one to finish.' : 'This runs on ' + (s.cloud ? 'your cloud server' : 'your computer') + ' and takes roughly as long as the video itself. The first video also downloads the speech model. You can leave this page; the drafts appear in Review when done.')
+      upHint: s.live && job && (job.status === 'running' || job.status === 'queued' || job.status === 'cancelling')
+        ? (job.status === 'cancelling' ? 'Stopping the cut and removing the half-made videos…' : job.status === 'queued' ? 'Waiting for the video before this one to finish.' : 'This runs on ' + (s.cloud ? 'your cloud server' : 'your computer') + ' and takes roughly as long as the video itself. The first video also downloads the speech model. You can leave this page; the drafts appear in Review when done.')
         : '',
       upError: s.upErr || (job && job.status === 'error' ? job.error : ''),
       canRetry: !!(job && job.status === 'error'),
