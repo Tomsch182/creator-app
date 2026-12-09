@@ -97,6 +97,7 @@ os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 # is fine for files this size.
 os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 STALL_SECONDS = 90
+_DOWNLOADS: dict = {}
 
 MODEL_MB = {"tiny": 75, "base": 145, "small": 484, "medium": 1530, "large-v2": 3090, "large-v3": 3090,
             "large": 3090, "distil-large-v3": 1510, "turbo": 1620, "large-v3-turbo": 1620}
@@ -119,33 +120,48 @@ def model_path(size: str, on_download=None) -> str:
     repo = REPOS.get(size, size)
     folder = Path(constants.HF_HUB_CACHE) / ("models--" + repo.replace("/", "--"))
     expect = MODEL_MB.get(size, 500) * 1024 * 1024
-    result: dict = {}
 
-    def fetch():
+    def on_disk() -> int:
         try:
-            result["path"] = download_model(size)
-        except Exception as e:
-            result["error"] = e
+            return sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
+        except OSError:
+            return 0
 
-    t = threading.Thread(target=fetch, daemon=True)
-    t.start()
-    last, last_change = -1, time.time()
+    job = _DOWNLOADS.get(size)
+    if job is None or not job["thread"].is_alive():
+        # Runs in its own thread and keeps going in the background if this job gives up waiting for it, so the
+        # next job finds the model ready. Left-over pieces of earlier broken downloads don't count as progress.
+        job = {"result": {}, "base": on_disk()}
+
+        def fetch(result=job["result"]):
+            try:
+                result["path"] = download_model(size)
+            except Exception as e:
+                result["error"] = e
+
+        job["thread"] = threading.Thread(target=fetch, daemon=True)
+        job["thread"].start()
+        _DOWNLOADS[size] = job
+    result, base = job["result"], job["base"]
+    t = job["thread"]
+    began = time.time()
+    last, last_change = -1, began
     report = on_download or (lambda f: None)
     report(0.0)
     while t.is_alive():
         t.join(1.0)
-        try:
-            got = sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
-        except OSError:
-            got = last
+        got = max(on_disk() - base, 0)
         if got != last:
             last, last_change = got, time.time()
         try:
-            report(min(max(got, 0) / expect, 0.99))
+            report(min(got / expect, 0.99))
         except Exception:
             pass
+        waited = time.time() - began
         if time.time() - last_change > STALL_SECONDS:
-            break   # the download is stuck; leave it running in the background and fall back below
+            break   # stuck
+        if waited > 60 and got / waited * 600 < expect - got:
+            break   # more than about 10 more minutes at this speed: don't hold the job up for it
     if "path" in result:
         report(1.0)
         return result["path"]
@@ -157,8 +173,8 @@ def model_path(size: str, on_download=None) -> str:
             path = download_model(other, local_files_only=True)
         except Exception:
             continue
-        print(f"Couldn't download the {size} speech model ({result.get('error') or 'no data for 90 s'}); "
-              f"using {other}, which is already on this computer.")
+        print(f"The {size} speech model isn't downloaded yet ({result.get('error') or 'slow or stalled download'}); "
+              f"using {other}, which is already on this computer. The download carries on in the background.")
         return path
     raise RuntimeError(f"Couldn't download the speech model ({size}). Check the internet connection (a VPN can "
                        "block it) and try again.")
@@ -167,9 +183,10 @@ def model_path(size: str, on_download=None) -> str:
 def _model(size: str, on_download=None):
     from faster_whisper import WhisperModel
 
-    if size in _MODELS:
-        return _MODELS[size]
+    # Keyed by the files actually loaded: a job that fell back to a smaller model doesn't pin later jobs to it.
     path = model_path(size, on_download)
+    if path in _MODELS:
+        return _MODELS[path]
     model = None
     if _GPU.get("ok", True) and _cuda_ready():
         try:
@@ -181,7 +198,7 @@ def _model(size: str, on_download=None):
     if model is None:
         model = WhisperModel(path, device="cpu", compute_type="int8", cpu_threads=max(os.cpu_count() or 4, 4))
         model._on_gpu = False
-    _MODELS[size] = model
+    _MODELS[path] = model
     return model
 
 
