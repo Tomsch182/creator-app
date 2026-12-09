@@ -1,0 +1,384 @@
+package app.creator.phone;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.DownloadManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.webkit.CookieManager;
+import android.webkit.URLUtil;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Creator App for Android: a window onto the Creator App running on your computer.
+ * It finds the computer on your home Wi-Fi by itself (port 8765), remembers it, and shows the same screens
+ * as the computer's browser. The computer does all the cutting; the phone uploads and reviews.
+ */
+public class MainActivity extends Activity {
+    static final int PORT = 8765;
+    static final int PICK_VIDEO = 1;
+
+    private WebView web;
+    private LinearLayout status;
+    private TextView statusTitle, statusText;
+    private ProgressBar spinner;
+    private LinearLayout buttons;
+    private ValueCallback<Uri[]> pendingChooser;
+    private SharedPreferences prefs;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private volatile boolean searching;
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        // Uploads stop if the phone locks, so keep the screen on while the app is open.
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().setStatusBarColor(Color.parseColor("#18181B"));
+        prefs = getSharedPreferences("creator", MODE_PRIVATE);
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.parseColor("#F6F6F3"));
+        web = new WebView(this);
+        setUpWeb();
+        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(buildStatus(), new FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
+
+        if (saved != null && web.restoreState(saved) != null) {
+            status.setVisibility(View.GONE);
+        } else {
+            connect();
+        }
+    }
+
+    // ---------- finding the computer ----------
+
+    private void connect() {
+        String last = prefs.getString("server", null);
+        showStatus("Looking for your computer…",
+                "Make sure Creator App is running on your computer (the black window is open) and this phone is on the same Wi-Fi.",
+                true);
+        new Thread(() -> {
+            String found = null;
+            if (last != null && isCreatorApp(last, 2500)) found = last;
+            if (found == null) found = scan();
+            String result = found;
+            ui.post(() -> {
+                if (result != null) open(result);
+                else notFound();
+            });
+        }).start();
+    }
+
+    /** Ask every address on this Wi-Fi (x.y.z.1 to .254) whether Creator App answers on port 8765. */
+    private String scan() {
+        if (searching) return null;
+        searching = true;
+        try {
+            List<String> prefixes = localPrefixes();
+            if (prefixes.isEmpty()) return null;
+            AtomicReference<String> hit = new AtomicReference<>();
+            ExecutorService pool = Executors.newFixedThreadPool(48);
+            for (String prefix : prefixes) {
+                for (int i = 1; i < 255; i++) {
+                    String base = "http://" + prefix + i + ":" + PORT + "/";
+                    pool.execute(() -> {
+                        if (hit.get() == null && isCreatorApp(base, 1200)) hit.compareAndSet(null, base);
+                    });
+                }
+            }
+            pool.shutdown();
+            long deadline = System.currentTimeMillis() + 20000;
+            while (hit.get() == null && !pool.isTerminated() && System.currentTimeMillis() < deadline) {
+                pool.awaitTermination(200, TimeUnit.MILLISECONDS);
+            }
+            pool.shutdownNow();
+            return hit.get();
+        } catch (InterruptedException e) {
+            return null;
+        } finally {
+            searching = false;
+        }
+    }
+
+    /** "192.168.1." for each Wi-Fi/Ethernet address this phone has. */
+    private static List<String> localPrefixes() {
+        List<String> out = new ArrayList<>();
+        try {
+            for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                String name = ni.getName();
+                if (name.startsWith("rmnet") || name.startsWith("ccmni") || name.startsWith("dummy")) continue; // mobile data
+                for (InetAddress a : Collections.list(ni.getInetAddresses())) {
+                    if (a instanceof Inet4Address && a.isSiteLocalAddress()) {
+                        String ip = a.getHostAddress();
+                        String prefix = ip.substring(0, ip.lastIndexOf('.') + 1);
+                        if (!out.contains(prefix)) out.add(prefix);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    static boolean isCreatorApp(String base, int timeoutMs) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(base + "api/hello").openConnection();
+            c.setConnectTimeout(timeoutMs);
+            c.setReadTimeout(timeoutMs);
+            if (c.getResponseCode() != 200) return false;
+            byte[] buf = new byte[200];
+            InputStream in = c.getInputStream();
+            int n = in.read(buf);
+            return n > 0 && new String(buf, 0, n, "UTF-8").contains("creator-app");
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    private void open(String base) {
+        prefs.edit().putString("server", base).apply();
+        status.setVisibility(View.GONE);
+        web.loadUrl(base);
+    }
+
+    private void notFound() {
+        showStatus("Can't find your computer",
+                "1. On your computer, double-click start.bat and keep the black window open.\n\n"
+                        + "2. Put this phone on the same Wi-Fi as the computer (not mobile data).\n\n"
+                        + "3. If Windows asked whether to allow Python, it must be allowed. Close the black window, "
+                        + "start it again and click Allow.\n\n"
+                        + "Then tap Try again.",
+                false);
+    }
+
+    private void askAddress() {
+        EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        input.setHint("192.168.1.23");
+        String last = prefs.getString("server", "");
+        input.setText(last.replace("http://", "").replace(":" + PORT + "/", ""));
+        new AlertDialog.Builder(this)
+                .setTitle("Computer's address")
+                .setMessage("It's shown in the black Creator App window and in the app's Settings on your computer.")
+                .setView(input)
+                .setPositiveButton("Connect", (d, w) -> {
+                    String t = input.getText().toString().trim().replace("http://", "").replaceAll("/+$", "");
+                    if (t.isEmpty()) return;
+                    if (!t.contains(":")) t = t + ":" + PORT;
+                    String base = "http://" + t + "/";
+                    showStatus("Connecting…", base, true);
+                    new Thread(() -> {
+                        boolean ok = isCreatorApp(base, 4000);
+                        ui.post(() -> {
+                            if (ok) open(base);
+                            else {
+                                notFound();
+                                Toast.makeText(this, "Nothing answered at " + base, Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    }).start();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    // ---------- the app's screens (from the computer) ----------
+
+    private void setUpWeb() {
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(true);
+        CookieManager.getInstance().setAcceptCookie(true);
+
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
+                if (req.isForMainFrame()) connect(); // computer went away or changed address
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (pendingChooser != null) pendingChooser.onReceiveValue(null);
+                pendingChooser = cb;
+                Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                pick.setType("video/*");
+                try {
+                    startActivityForResult(Intent.createChooser(pick, "Choose a video"), PICK_VIDEO);
+                } catch (Exception e) {
+                    pendingChooser = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+        // "Download" on a draft saves the video into the phone's Downloads, ready to post by hand.
+        web.setDownloadListener((url, userAgent, disposition, mime, length) -> {
+            try {
+                String name = URLUtil.guessFileName(url, disposition, mime);
+                DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
+                String cookie = CookieManager.getInstance().getCookie(url);
+                if (cookie != null) r.addRequestHeader("Cookie", cookie);
+                r.setTitle(name);
+                r.setMimeType(mime);
+                r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+                ((DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(r);
+                Toast.makeText(this, "Saving " + name + " to Downloads", Toast.LENGTH_SHORT).show();
+            } catch (Exception e) {
+                Toast.makeText(this, "Couldn't save the video: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (request == PICK_VIDEO && pendingChooser != null) {
+            pendingChooser.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+            pendingChooser = null;
+            return;
+        }
+        super.onActivityResult(request, result, data);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (status.getVisibility() != View.VISIBLE && web.canGoBack()) web.goBack();
+        else super.onBackPressed();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        CookieManager.getInstance().flush(); // keep the pairing
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (status.getVisibility() != View.VISIBLE) web.saveState(out);
+    }
+
+    // ---------- the "looking for your computer" screen ----------
+
+    private View buildStatus() {
+        status = new LinearLayout(this);
+        status.setOrientation(LinearLayout.VERTICAL);
+        status.setGravity(Gravity.CENTER_HORIZONTAL);
+        status.setBackgroundColor(Color.parseColor("#F6F6F3"));
+        int pad = dp(28);
+        status.setPadding(pad, dp(72), pad, pad);
+        status.setClickable(true);
+
+        TextView brand = new TextView(this);
+        brand.setText("Creator App");
+        brand.setTextSize(16);
+        brand.setTextColor(Color.parseColor("#52525B"));
+        brand.setTypeface(Typeface.DEFAULT_BOLD);
+        status.addView(brand);
+
+        spinner = new ProgressBar(this);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        sp.topMargin = dp(36);
+        status.addView(spinner, sp);
+
+        statusTitle = new TextView(this);
+        statusTitle.setTextSize(24);
+        statusTitle.setTextColor(Color.parseColor("#18181B"));
+        statusTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        statusTitle.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, -2);
+        tp.topMargin = dp(24);
+        status.addView(statusTitle, tp);
+
+        statusText = new TextView(this);
+        statusText.setTextSize(16);
+        statusText.setTextColor(Color.parseColor("#3F3F46"));
+        statusText.setLineSpacing(0, 1.25f);
+        LinearLayout.LayoutParams xp = new LinearLayout.LayoutParams(-1, -2);
+        xp.topMargin = dp(14);
+        status.addView(statusText, xp);
+
+        buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+        bp.topMargin = dp(28);
+        status.addView(buttons, bp);
+        buttons.addView(button("Try again", true, v -> connect()));
+        buttons.addView(button("Type the computer's address", false, v -> askAddress()));
+        return status;
+    }
+
+    private Button button(String label, boolean primary, View.OnClickListener onClick) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(16);
+        b.setTextColor(primary ? Color.WHITE : Color.parseColor("#2448C9"));
+        b.setBackgroundColor(primary ? Color.parseColor("#2448C9") : Color.TRANSPARENT);
+        b.setOnClickListener(onClick);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
+        lp.topMargin = dp(10);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private void showStatus(String title, String text, boolean busy) {
+        status.setVisibility(View.VISIBLE);
+        statusTitle.setText(title);
+        statusText.setText(text);
+        spinner.setVisibility(busy ? View.VISIBLE : View.GONE);
+        buttons.setVisibility(busy ? View.GONE : View.VISIBLE);
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+}

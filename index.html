@@ -4,7 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Creator App preview</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#18181B">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});</script>
 <style>x-dc{display:none}</style>
 <script src="./support.js"></script>
 </head>
@@ -26,11 +30,19 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .lbl{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#52525B;margin:0}
 input,textarea,select{font-family:inherit;font-size:15px;padding:10px 12px;border:1px solid #D4D4D8;border-radius:10px;min-height:44px;box-sizing:border-box;width:100%;background:#fff;color:#18181B}
 h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif}
+@media (max-width: 700px){
+nav[aria-label="App sections"]{flex-direction:row !important;flex-wrap:nowrap !important;overflow-x:auto;padding:12px 12px 4px !important;gap:6px !important;align-items:center;-webkit-overflow-scrolling:touch}
+nav[aria-label="App sections"]>div:first-child{display:none}
+nav[aria-label="App sections"] p.lbl{display:none}
+nav[aria-label="App sections"] button{flex:none;white-space:nowrap;gap:6px;border:1px solid #E4E4E7 !important}
+main{padding:16px 16px 72px !important}
+main h1{font-size:26px !important}
+}
 </style>
 </helmet>
 <div style="min-height: 100vh; background: #F6F6F3; color: #18181B; font-family: Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.5">
 <div style="background: #18181B; color: #fff; padding: 10px 24px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
-<sc-if value="{{live}}" hint-placeholder-val="{{false}}"><strong>Running on your computer</strong>
+<sc-if value="{{live}}" hint-placeholder-val="{{false}}"><strong>Running on {{where}}</strong>
 <span style="color: #D4D4D8">Uploads are cut for real. Approved drafts post to the accounts you connect, and nowhere else.</span></sc-if>
 <sc-if value="{{!live}}" hint-placeholder-val="{{true}}"><strong>Clickable preview</strong>
 <span style="color: #D4D4D8">Fake data. Nothing connects to a real account or posts anywhere.</span></sc-if>
@@ -149,7 +161,7 @@ h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif}
 <div onDragover="{{onDragOver}}" onDrop="{{onDrop}}" style="border: 2px dashed #A1A1AA; border-radius: 16px; background: #fff; padding: 48px 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center">
 <svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#2448C9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"></path><path d="M7 9l5-5 5 5"></path><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"></path></svg>
 <strong style="font-size: 18px">Drop a video here</strong>
-<span style="font-size: 14px; color: #52525B">MP4 or MOV with you talking. It stays on this computer.</span>
+<span style="font-size: 14px; color: #52525B">MP4 or MOV with you talking. {{stayNote}}</span>
 <label class="btn primary" style="display: inline-flex; align-items: center; cursor: pointer">Choose a video<input type="file" accept="video/*,.mov,.mp4,.m4v,.mkv" onChange="{{onFile}}" style="display: none"></label>
 <span style="font-size: 13px; color: #52525B">{{settingsSummary}} <a href="#" onClick="{{goQuestions}}">Change in Questions</a></span>
 <span style="font-size: 13px; color: #52525B">{{pickerSummary}}</span>
@@ -276,7 +288,7 @@ h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif}
 <p style="margin: 0; font-size: 14px; font-weight: 600; color: {{keyFg}}">{{keyStatus}}</p>
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">Claude API key (from platform.claude.com, starts with sk-ant-)<input type="password" autocomplete="off" value="{{keyDraft}}" onChange="{{onKey}}" placeholder="sk-ant-..."></label>
 <div style="display: flex; flex-wrap: wrap; gap: 8px"><button class="btn primary" onClick="{{saveKey}}" disabled="{{!keyDraft}}">Save key</button><sc-if value="{{hasKey}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{clearKey}}">Remove key</button></sc-if></div>
-<p style="margin: 0; font-size: 13px; color: #52525B">The key is saved only on this computer, in claude_key.txt next to the app. If you already signed in with <code>ant auth login</code>, you don't need a key here.</p>
+<p style="margin: 0; font-size: 13px; color: #52525B">{{keyNote}}</p>
 </section>
 <section class="card" style="display: flex; flex-direction: column; gap: 14px">
 <div><h2 style="margin: 0; font-size: 20px">Social accounts: developer keys</h2>
@@ -295,6 +307,14 @@ h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif}
 <div style="border-top: 1px solid #E4E4E7; padding-top: 12px">
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500; max-width: 320px">Who can see new YouTube uploads<select value="{{ytPrivacy}}" onChange="{{onYtPrivacy}}"><option value="public">Everyone (public)</option><option value="unlisted">Anyone with the link (unlisted)</option><option value="private">Only me (private)</option></select></label>
 </div>
+</section>
+</sc-if>
+<sc-if value="{{pairCode}}" hint-placeholder-val="{{false}}">
+<section class="card" style="display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 20px">Phone app</h2>
+<p style="margin: 0; font-size: 14px; color: #52525B">Open Creator App on your Android phone while it's on the same Wi-Fi as this computer. It finds this computer by itself and asks once for this pairing code:</p>
+<p style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 34px; font-weight: 600; letter-spacing: .12em">{{pairCode}}</p>
+<p style="margin: 0; font-size: 13px; color: #52525B">This computer's address on your Wi-Fi: {{lanAddr}}. Keep the black window open while you use the phone app.</p>
 </section>
 </sc-if>
 <section class="card" style="display: flex; flex-direction: column; gap: 12px">
@@ -410,7 +430,7 @@ class Component extends DCLogic {
       up: -1, drafts: {}, mode: 'all',
       repost: false, threshold: '2x', cooldown: '30 days', maxRe: '2',
       promo: false, teasers: '1', delay: 'Same day', cta: 'Full video on my YouTube, link in bio', smart: false,
-      live: false, jobs: [], jobId: null, uploading: null, upPct: 0, upErr: '', editing: {}, hasKey: false, keyDraft: '',
+      live: false, cloud: false, jobs: [], jobId: null, uploading: null, upPct: 0, upErr: '', editing: {}, hasKey: false, keyDraft: '',
       social: null, keyEdits: {}, socialNotice: '', socialErr: false
     };
     this.saveTimers = {};
@@ -456,7 +476,7 @@ class Component extends DCLogic {
       if (!h || !h.ok) return;
       var saved = null;
       try { saved = JSON.parse(localStorage.getItem('creatorapp.answers') || 'null'); } catch (e) {}
-      var patch = { live: true, hasKey: h.claude_key, screen: 'upload' };
+      var patch = { live: true, cloud: !!h.cloud, hasKey: h.claude_key, pairCode: h.pair_code || '', lanAddr: (h.lan || []).join(', '), screen: 'upload' };
       if (saved) patch.ans = saved;
       var q = new URLSearchParams(location.search);
       if (q.get('connected') || q.get('social_error')) {
@@ -519,10 +539,59 @@ class Component extends DCLogic {
     return o;
   }
   uploadFile(file) {
+    // Sends the video in 8 MB pieces, so a phone on shaky Wi-Fi or mobile data can retry a piece instead of
+    // starting over, and no single request runs long enough to time out.
     var self = this;
     if (!file) return;
-    var opts = this.liveOptions();
+    var opts = this.liveOptions(), PIECE = 8 * 1024 * 1024, tries = 0;
     this.setState({ uploading: { name: file.name, size: file.size }, upPct: 0, upErr: '', jobId: null });
+    var lost = function (msg) {
+      self.setState({ uploading: null, upErr: msg || (self.state.cloud ? 'Lost the connection to the server. Check your internet and try again.' : 'Lost the connection to the app. Is its black window still open?') });
+    };
+    var req = function (method, url, headers, body, onDone) {
+      var xhr = new XMLHttpRequest();
+      xhr.open(method, url);
+      Object.keys(headers).forEach(function (k) { xhr.setRequestHeader(k, headers[k]); });
+      xhr.onload = function () { var j = {}; try { j = JSON.parse(xhr.responseText); } catch (e) {} onDone(xhr.status, j, xhr); };
+      xhr.onerror = function () { onDone(0, {}, xhr); };
+      xhr.send(body);
+      return xhr;
+    };
+    var finish = function (id) {
+      req('POST', 'api/uploads/' + id + '/done', {}, null, function (st, j) {
+        if (st === 0 && tries++ < 6) return setTimeout(function () { finish(id); }, 2000 * tries);
+        if (st >= 300 || st === 0) return lost(j.error);
+        self.setState({ uploading: null, jobId: j.id });
+        self.putJob(j);
+        self.poll(j.id);
+      });
+    };
+    var send = function (id, offset) {
+      if (offset >= file.size) { tries = 0; return finish(id); }
+      var end = Math.min(offset + PIECE, file.size);
+      var xhr = req('PUT', 'api/uploads/' + id + '?offset=' + offset, {}, file.slice(offset, end), function (st, j) {
+        if (st === 200) { tries = 0; return send(id, j.size); }
+        if (st === 409 && typeof j.size === 'number') return send(id, j.size);
+        if (tries++ < 6) return setTimeout(function () { send(id, typeof j.size === 'number' ? j.size : offset); }, 2000 * tries);
+        lost(j.error);
+      });
+      xhr.upload.onprogress = function (e) {
+        var pct = Math.floor(100 * (offset + e.loaded) / file.size);
+        if (pct !== self.state.upPct) self.setState({ upPct: Math.min(pct, 99) });
+      };
+    };
+    req('POST', 'api/uploads', {
+      'X-Filename': encodeURIComponent(file.name),
+      'X-Options': encodeURIComponent(JSON.stringify(opts)),
+      'X-Size': String(file.size)
+    }, null, function (st, j) {
+      if (st === 404) return self.uploadWhole(file, opts);  // older app on the computer
+      if (st >= 300 || st === 0) return lost(j.error);
+      send(j.id, 0);
+    });
+  }
+  uploadWhole(file, opts) {
+    var self = this;
     var xhr = new XMLHttpRequest();
     xhr.open('POST', 'api/jobs');
     xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name));
@@ -819,7 +888,7 @@ class Component extends DCLogic {
       upName: s.uploading ? s.uploading.name : job ? job.name : '2026-12-09_morning.mov',
       upMeta: s.live ? fmtSize(s.uploading ? s.uploading.size : job ? job.size : 0) : '38 min · 4.1 GB',
       upHint: s.live && job && (job.status === 'running' || job.status === 'queued')
-        ? (job.status === 'queued' ? 'Waiting for the video before this one to finish.' : 'This runs on your computer and takes roughly as long as the video itself. The first video also downloads the speech model (about 500 MB). You can leave this page; the drafts appear in the review queue when done.')
+        ? (job.status === 'queued' ? 'Waiting for the video before this one to finish.' : 'This runs on ' + (s.cloud ? 'your cloud server' : 'your computer') + ' and takes roughly as long as the video itself. The first video also downloads the speech model (about 500 MB). You can leave this page; the drafts appear in the review queue when done.')
         : '',
       upError: s.upErr || (job && job.status === 'error' ? job.error : ''),
       canRetry: !!(job && job.status === 'error'),
@@ -853,6 +922,10 @@ class Component extends DCLogic {
         : 'A notification would tell you this on your phone.',
       reviewSub: s.live ? (nConn ? 'Watch each draft, fix the title and caption, then approve or discard. Approving uploads it right away to the connected accounts shown on it.' : 'Watch each draft, fix the title and caption, then approve or discard. No accounts are connected yet, so approving only marks a draft; connect them under Connect accounts.') : 'Nothing goes out until you approve it. Approved posts drop into the schedule at the times shown.',
       hasKey: s.hasKey, keyDraft: s.keyDraft,
+      pairCode: s.pairCode || '', lanAddr: s.lanAddr || '',
+      where: s.cloud ? 'your cloud server' : 'your computer',
+      stayNote: s.cloud ? 'It goes only to your own cloud server.' : 'It stays on this computer.',
+      keyNote: s.cloud ? 'The key is saved only on your cloud server.' : "The key is saved only on this computer, in claude_key.txt next to the app. If you already signed in with ant auth login, you don't need a key here.",
       keyStatus: s.hasKey ? 'Claude key saved. New uploads use Claude to pick moments.' : 'No key saved. Uploads use the simple picker.',
       keyFg: s.hasKey ? '#1F6B35' : '#6B4100',
       onKey: function (e) { self.setState({ keyDraft: e.target.value }); },
