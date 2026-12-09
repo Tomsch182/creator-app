@@ -117,6 +117,13 @@ def load_key() -> None:
 
 # ---------- HTTP ----------
 
+class Server(ThreadingHTTPServer):
+    # On Windows, SO_REUSEADDR lets a second copy bind the same port and the old copy keeps answering.
+    allow_reuse_address = os.name != "nt"
+    allow_reuse_port = False
+    daemon_threads = True
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "CreatorApp/0.1"
 
@@ -309,7 +316,11 @@ def main() -> None:
     load_key()
     recover()
     threading.Thread(target=worker, daemon=True).start()
-    httpd = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    try:
+        httpd = Server(("127.0.0.1", args.port), Handler)
+    except OSError:
+        raise SystemExit(f"Port {args.port} is busy: the app is probably already running in another window. "
+                         "Close that window and start the app again.")
     url = f"http://localhost:{args.port}/"
     print(f"Creator App is running at {url}  (keep this window open; close it to stop the app)")
     if not args.no_browser:
