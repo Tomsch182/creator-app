@@ -51,7 +51,8 @@ class Options:
     music: bool = False         # background music (the app adds it after cutting, see autocut/music.py)
     music_where: str = "all"    # all = under every video (ducked under talking) | silent = only clips without talking
     music_source: str = "auto"  # auto = built-in library, matched to each clip's mood | mine = the track in Settings
-    music_level: str = "medium"  # low | medium | high: how loud the music sits under talking
+    music_level: str = ""       # older setting (low | medium | high); music_volume wins
+    music_volume: int = 20      # 1-100: how loud the music sits under the video's own sound
     cap_style: str = "bold"     # bold | karaoke | clean | minimal
     cap_pos: str = "lower"      # lower | middle | top
     cap_words: int = 3          # words on screen at once

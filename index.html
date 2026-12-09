@@ -377,7 +377,7 @@ background:radial-gradient(1100px 560px at 85% -12%,rgba(124,58,237,.10),transpa
 <sc-if value="{{d.from}}" hint-placeholder-val="{{false}}"><span class="fg-muted">{{d.from}}</span></sc-if>
 </div>
 <sc-if value="{{d.why}}" hint-placeholder-val="{{false}}"><p class="small">Why this moment: {{d.why}}</p></sc-if>
-<sc-if value="{{d.showMusic}}" hint-placeholder-val="{{false}}"><div class="stack" style="gap: 4px"><label class="field" style="max-width: 420px">Music<select value="{{d.musicVal}}" onChange="{{d.onMusicPick}}" disabled="{{d.musicLocked}}"><sc-for list="{{d.musicOpts}}" as="o" hint-placeholder-count="2"><option value="{{o.v}}">{{o.name}}</option></sc-for></select></label><sc-if value="{{d.musicHint}}" hint-placeholder-val="{{false}}"><span class="small {{d.musicHintCls}}">{{d.musicHint}}</span></sc-if></div></sc-if>
+<sc-if value="{{d.showMusic}}" hint-placeholder-val="{{false}}"><div class="stack" style="gap: 4px"><label class="field" style="max-width: 420px">Music<select value="{{d.musicVal}}" onChange="{{d.onMusicPick}}" disabled="{{d.musicLocked}}"><sc-for list="{{d.musicOpts}}" as="o" hint-placeholder-count="2"><option value="{{o.v}}">{{o.name}}</option></sc-for></select></label><sc-if value="{{d.musicVal}}" hint-placeholder-val="{{true}}"><label class="field" style="max-width: 420px">Music volume<select value="{{d.musicVolVal}}" onChange="{{d.onMusicVol}}" disabled="{{d.musicLocked}}"><sc-for list="{{d.musicVols}}" as="o" hint-placeholder-count="2"><option value="{{o.v}}">{{o.name}}</option></sc-for></select></label></sc-if><sc-if value="{{d.musicHint}}" hint-placeholder-val="{{false}}"><span class="small {{d.musicHintCls}}">{{d.musicHint}}</span></sc-if></div></sc-if>
 <sc-if value="{{d.isEditing}}" hint-placeholder-val="{{false}}">
 <div class="stack">
 <label class="field">Title<input value="{{d.title}}" onChange="{{d.onTitle}}"></label>
@@ -599,12 +599,13 @@ function composePost(k, title, caption, desc, tags, isShort) {
 }
 var STEPS = ['Uploading', 'Transcribing', 'Finding the strongest moments', 'Cutting shorts and reframing to 9:16', 'Editing the long-form video', 'Writing descriptions and hashtags'];
 var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+var MUSIC_VOLS = [[10, 'Very quiet'], [20, 'Quiet'], [35, 'Medium'], [50, 'Loud'], [70, 'Very loud']];
 var LONG_MAX = { '5-10': 600, '10-20': 1200, '20+': 0, 'all': 0 };   // longest long-form in seconds (0 = no limit)
 var SHORT_LEN = { 'under30': [12, 30], '30-60': [30, 60], '60-90': [60, 90], '90-180': [90, 180], 'auto': [15, 90] };
 var LANGS = [['auto', 'Detect'], ['en', 'English'], ['de', 'German'], ['es', 'Spanish'], ['fr', 'French'], ['pt', 'Portuguese'], ['it', 'Italian'], ['nl', 'Dutch'], ['pl', 'Polish'], ['tr', 'Turkish']];
 var DEFAULTS = {
   make: 'both', shorts: 3, shortLen: '30-60', longLen: 'all', edit: 'natural', language: 'auto', model: 'small',
-  combine: true, music: false, musicWhere: 'all', musicSource: 'auto', musicLevel: 'medium',
+  combine: true, music: false, musicWhere: 'all', musicSource: 'auto', musicVolume: 20,
   captions: true, capStyle: 'bold', capPos: 'lower', capWords: 3, capColor: '#FACC15', framing: 'face', hook: false,
   titleTone: 'punchy', emoji: false, channel: '', hashtags: '', textLang: 'video',
   shortsTo: ['youtube', 'instagram', 'tiktok', 'facebook'], longTo: ['youtube', 'facebook'],
@@ -823,7 +824,7 @@ class Component extends DCLogic {
     var o = { shorts: Number(st.shorts) || 3, min_seconds: len[0], max_seconds: len[1], captions: st.captions !== false,
       make_shorts: st.make !== 'long', make_longform: st.make !== 'shorts', whisper_model: st.model || 'small',
       combine: st.combine !== false, music: !!(st.music && (st.musicSource !== 'mine' || this.state.musicName)),
-      music_where: st.musicWhere || 'all', music_source: st.musicSource || 'auto', music_level: st.musicLevel || 'medium',
+      music_where: st.musicWhere || 'all', music_source: st.musicSource || 'auto', music_volume: Number(st.musicVolume) || ({ low: 10, medium: 20, high: 35 })[st.musicLevel] || 20,
       cap_style: st.capStyle || 'bold', cap_pos: st.capPos || 'lower', cap_words: Number(st.capWords) || 3,
       cap_color: st.capColor || '#FACC15', framing: st.framing || 'face', hook_title: !!st.hook,
       edit_style: st.edit || 'natural', long_max: LONG_MAX[st.longLen] || 0,
@@ -1066,9 +1067,10 @@ class Component extends DCLogic {
     var self = this;
     this.api('POST', 'api/music/download', {}).then(function (m) { self.setState({ musicLib: Object.assign({}, m, { busy: true }) }); setTimeout(function () { self.loadMusicLib(); }, 2000); }).catch(function () {});
   }
-  pickMusic(jobId, draftId, track) {
-    var self = this;
-    this.api('POST', 'api/jobs/' + jobId + '/drafts/' + draftId + '/music', { track: track }).then(function (job) {
+  pickMusic(jobId, draftId, track, volume) {
+    var self = this, body = { track: track };
+    if (volume) body.volume = volume;
+    this.api('POST', 'api/jobs/' + jobId + '/drafts/' + draftId + '/music', body).then(function (job) {
       self.putJob(job); self.watchMusic(jobId);
     }).catch(function (e) { self.setState({ musicPickErr: { key: jobId + ':' + draftId, text: e.message } }); });
   }
@@ -1144,10 +1146,10 @@ class Component extends DCLogic {
         sw('combine', 'Highlight reel', 'With several videos, also make one short with a few seconds from each.')
       ] },
       { title: 'Background music', desc: 'Music goes on after cutting. In Review you can change or remove the track on each video before it posts.', rows: [
-        sw('music', 'Add background music', 'Talking stays clear: the music drops whenever you speak and comes back up in the pauses. Clips without talking get the music instead of their own sound.'),
+        sw('music', 'Add background music', 'Your video keeps its own sound; the music plays quietly underneath, drops whenever you speak and comes back up in the pauses.'),
         st.music && seg('musicWhere', 'Which videos', '', [['all', 'Every video'], ['silent', 'Only clips without talking']]),
         st.music && seg('musicSource', 'Which music', st.musicSource === 'mine' ? 'Your own track under every video. Use music you have the rights to; platforms mute songs that aren\'t cleared.' : 'Claude picks a mood for each video (upbeat, chill, energetic, playful, calm or dramatic) and the app uses a matching track. All tracks are public domain (CC0), so they are free for monetised videos and need no credit in your posts.', [['auto', 'Free library, matched to each video'], ['mine', 'My own track']]),
-        st.music && seg('musicLevel', 'Music volume under talking', '', [['low', 'Quiet'], ['medium', 'Medium'], ['high', 'Loud']]),
+        st.music && seg('musicVolume', 'Music volume', 'Your video\'s own sound always stays at full volume; this is how loud the music sits underneath. You can change it per video in Review.', MUSIC_VOLS),
         st.music && st.musicSource !== 'mine' && { isMusicLib: true, label: 'Free music library', desc: '', liveOnly: !s.live },
         st.music && st.musicSource === 'mine' && { isMusic: true, label: 'Your music track', desc: '', liveOnly: !s.live }
       ].filter(Boolean) }
@@ -1337,12 +1339,15 @@ class Component extends DCLogic {
       var moodName = d.live && d.server.mood && mLib && mLib.moods ? mLib.moods[d.server.mood] : '';
       var musicHint = mBusy ? 'Mixing the new music…' : mErr ? 'Could not change the music: ' + mErr : (d.live && d.server.music_note) ? d.server.music_note
         : mPosted ? 'Already posted, so the music stays as it is.' : mShared ? 'A repost uses this same video, so the music stays as it is.'
-        : /^lib:/.test(mInfo.track || '') ? (moodName ? 'Mood: ' + moodName + '. ' : '') + 'Free public-domain track, no credit needed.'
+        : /^lib:/.test(mInfo.track || '') ? (d.server.music_reason && d.server.music_pick === mInfo.track.slice(4) ? 'Picked for this video: ' + d.server.music_reason + '. ' : moodName ? 'Mood: ' + moodName + '. ' : '') + 'Free public-domain track, no credit needed.'
         : moodName ? 'Mood Claude picked: ' + moodName + '.' : '';
       return {
         showMusic: !!d.live, musicOpts: musicOpts, musicVal: mInfo.track || '', musicLocked: mBusy || mPosted || mShared,
         musicHint: musicHint, musicHintCls: mErr || (d.live && /^(No music|Could not)/.test(d.server.music_note || '')) ? 'fg-err' : '',
         onMusicPick: function (e) { var v = e.target.value; self.setState({ musicPickErr: null }); self.pickMusic(d.jobId, d.draftId, v); },
+        musicVols: MUSIC_VOLS.map(function (o) { return { v: String(o[0]), name: o[1] }; }).concat(MUSIC_VOLS.some(function (o) { return o[0] === mInfo.volume; }) || !mInfo.volume ? [] : [{ v: String(mInfo.volume), name: mInfo.volume + '%' }]),
+        musicVolVal: String(mInfo.volume || 20),
+        onMusicVol: function (e) { var v = Number(e.target.value); self.setState({ musicPickErr: null }); self.pickMusic(d.jobId, d.draftId, 'same', v); },
         kind: d.repost ? 'Repost' : d.kind, dur: dst.trimmed ? 'trimmed' : d.dur, title: title, caption: caption, tags: tagsNow, chips: chips,
         live: !!d.live, description: dst.description || '', previews: previews,
         descWhere: d.long ? ' and the Facebook video' : '',
@@ -1399,7 +1404,15 @@ class Component extends DCLogic {
         doDelete: function () {
           if (!d.live) { self.setDraft(d.id, { gone: true }); self.setState({ confirmDel: null }); return; }
           self.api('DELETE', 'api/jobs/' + d.jobId + '/drafts/' + d.draftId).then(function (job) { self.putJob(job); self.setState({ confirmDel: null }); })
-            .catch(function (e) { self.setState({ delErr: 'Could not delete: ' + e.message }); });
+            .catch(function (e) {
+              // "not found": this page was out of date (deleted elsewhere, or the app restarted). Reload the list; if
+              // the video is already gone that's what was wanted, otherwise try once more.
+              self.refreshJobs(false).then(function () {
+                var j = self.state.jobs.filter(function (x) { return x.id === d.jobId; })[0];
+                if (!j || !(j.drafts || []).some(function (x) { return x.id === d.draftId; })) { self.setState({ confirmDel: null }); return; }
+                return self.api('DELETE', 'api/jobs/' + d.jobId + '/drafts/' + d.draftId).then(function (job) { self.putJob(job); self.setState({ confirmDel: null }); });
+              }).catch(function (e2) { self.setState({ delErr: 'Could not delete: ' + (e2 || e).message }); });
+            });
         },
         doDeleteAll: function () {
           if (!d.live) { list.forEach(function (x) { self.setDraft(x.id, { gone: true }); }); self.setState({ confirmDel: null }); return; }
