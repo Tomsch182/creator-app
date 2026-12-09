@@ -31,7 +31,7 @@ from typing import Callable
 from .highlights import Clip, Plan, make_plan
 from .render import (CaptionStyle, Cutaway, Track, add_music, edit_words, face_track, gpu_encoder, is_photo, join,
                      longform_size, merge_spans, normalise_photo, probe, punch_ins, render_edit, render_photo,
-                     reporting, write_captions)
+                     reporting, write_captions, _ass_time)
 from .transcribe import Segment, Sentence, load_wav, transcribe
 from .highlights import tighten, _all_words, _word_index
 from . import visual
@@ -56,6 +56,10 @@ class Options:
     framing: str = "face"       # wide video into 9:16: face | center | fit
     hook_title: bool = False    # big hook text on the first seconds of each short
     zoom_cuts: bool = True      # alternate punch-in framing at jump cuts
+    edit_style: str = "natural"  # long-form trimming: tight | natural | light
+    long_max: float = 0         # longest long-form in seconds (0 = keep everything usable)
+    teasers: int = 0            # promo shorts per long-form that end on a hook and point to the full video
+    cta: str = ""               # call to action on the teasers' end card
 
 
 def options_from(d: dict) -> Options:
@@ -100,6 +104,7 @@ class Source:
     longform_title: str = ""
     plan: Plan | None = None
     order: int = 0           # position in the upload (photos included)
+    trimmed: bool = False    # the long-form left out stretches to fit the length setting
     _track: Track | None = None
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -128,9 +133,25 @@ def _silent_length(opts: Options) -> float:
     return max(opts.min_seconds, min(20.0, opts.max_seconds))
 
 
-def longform_spans(sents: list[Sentence], drop: set[int], duration: float) -> list[tuple[float, float]]:
-    """Everything that's kept, sentence runs at a time: dropped sentences go, pauses over half a second shrink,
-    stand-alone fillers go. A bit more breathing room than in shorts."""
+# Editing style -> how the long-form is trimmed. GUESS on the numbers; "natural" is what the app always did.
+#   max_pause: pauses longer than this become a cut; keep_pause: how much of the pause stays;
+#   fillers: drop stand-alone "ähm"s; dead: silent footage keeps calm stretches shorter than this.
+EDIT_STYLES = {
+    "tight": {"max_pause": 0.3, "keep_pause": 0.12, "fillers": True, "dead": 1.5},
+    "natural": {"max_pause": 0.5, "keep_pause": 0.2, "fillers": True, "dead": 3.0},
+    "light": {"max_pause": 1.2, "keep_pause": 0.45, "fillers": False, "dead": 6.0},
+}
+
+
+def edit_style(opts: Options) -> dict:
+    return EDIT_STYLES.get(opts.edit_style, EDIT_STYLES["natural"])
+
+
+def longform_spans(sents: list[Sentence], drop: set[int], duration: float,
+                   style: dict | None = None) -> list[tuple[float, float]]:
+    """Everything that's kept, sentence runs at a time: dropped sentences go, long pauses shrink, stand-alone
+    fillers go (all per the editing style). A bit more breathing room than in shorts."""
+    style = style or EDIT_STYLES["natural"]
     words = _all_words(sents)
     idx = _word_index(words)
     spans: list[tuple[float, float]] = []
@@ -139,7 +160,8 @@ def longform_spans(sents: list[Sentence], drop: set[int], duration: float) -> li
     def flush():
         if run:
             spans.extend(tighten(words, idx[id(run[0].words[0])], idx[id(run[-1].words[-1])],
-                                 max_pause=0.5, keep_pause=0.2, duration=duration))
+                                 max_pause=style["max_pause"], keep_pause=style["keep_pause"],
+                                 drop_fillers=style["fillers"], duration=duration))
             run.clear()
 
     for s in sents:
@@ -159,7 +181,7 @@ def analyse(src: Source, opts: Options, n: int, photos: list[Photo]) -> None:
         src.plan = plan
         src.plan_source = plan.source
         src.shorts = plan.shorts
-        src.keep = longform_spans(plan.sentences, set(plan.drop_sentences), src.duration)
+        src.keep = longform_spans(plan.sentences, set(plan.drop_sentences), src.duration, edit_style(opts))
         src.longform_title = plan.longform_title if plan.longform_title != "Untitled" else ""
         return
     wav = src.work / "audio.wav"
@@ -172,7 +194,7 @@ def analyse(src: Source, opts: Options, n: int, photos: list[Photo]) -> None:
         src.shorts.append(Clip(a, b, f"{stem} highlight {k}" if n > 1 else f"{stem} highlight",
                                "", f"no talking: the liveliest {b - a:.0f} s (motion, scene changes, sound; "
                                    f"score {score:.2f})", score=score))
-    src.keep = visual.keep_active(act)
+    src.keep = visual.keep_active(act, max_dead=edit_style(opts)["dead"])
 
 
 def pick_round_robin(sources: list[Source], n: int) -> list[tuple[Source, Clip]]:
@@ -348,8 +370,11 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
     label2 = "Finding the strongest moments" + (f" in {total} videos" if total > 1 else "")
     progress(2, label2, 0.0 if total > 1 else None)
 
+    # Promo teasers come from the next-best moments after the shorts, so ask for that many more.
+    extra = max(0, int(opts.teasers or 0)) if opts.make_longform else 0
+
     def pick(src: Source):
-        analyse(src, opts, n, photos)
+        analyse(src, opts, n + extra, photos)
         with plock:
             done_n[0] += 1
             if total > 1:
@@ -370,6 +395,7 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
     style = CaptionStyle(opts.cap_style, opts.cap_pos, int(opts.cap_words or 3), opts.cap_color)
     vert = (1080, 1920)
     picks = pick_round_robin(sources, n)
+    teaser_picks = pick_teasers(sources, picks, extra)
     reel = (total + len(photos) > 1) and n and opts.combine and (total > 1 or photos)
 
     # Everything that gets rendered goes into one queue: shorts, reel pieces and long-form parts are cut side by side
@@ -450,6 +476,42 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
                 secs = 2.5 if isinstance(it, Photo) else sum(b - a for a, b in it[1])
                 tasks.append((secs, reel_task))
 
+    def teaser_task(i: int, src: Source, clip: Clip):
+        spans = teaser_spans(clip)
+        fname = f"teaser_{i:02d}_{slug(clip.title)}.mp4"
+        dest = out / fname
+        framing = opts.framing
+        track = None
+        if framing == "face":
+            track = src.track()
+            if not track.found:
+                framing = "center"
+        zooms = punch_ins(spans) if src.speech and opts.zoom_cuts and len(spans) > 1 else None
+        ass = dest.with_suffix(".ass")
+        words = edit_words([w for s in src.segments for w in s.words], spans) if opts.captions and src.speech else []
+        write_captions(words, None, ass, style=style, hook=clip.overlay if opts.hook_title else "", size=vert)
+        secs = sum(b - a for a, b in spans)
+        end_card(ass, opts.cta or "Full video on my channel", max(secs - 3.0, 0.0), secs + 0.5)
+        render_edit(src.video, spans, dest, vert, framing=framing, zooms=zooms, track=track, ass=ass,
+                    workdir=src.work)
+        if music and not src.speech:
+            _with_music(dest, music)
+        return {
+            "id": f"t{i}", "kind": "Teaser", "promo_for": "long", "file": fname, "seconds": round(secs, 1),
+            "start": round(spans[0][0], 2), "end": round(spans[-1][1], 2), "source": src.name,
+            "source_index": sources.index(src), "title": clip.title,
+            "caption": ((clip.hook + " ") if clip.hook else "") + (opts.cta or ""),
+            "reason": "Teaser for the long-form: stops before the payoff and ends on your call to action",
+            "picker": src.plan_source, "hook": clip.overlay, "cta": opts.cta,
+        }
+
+    first_teaser = len(tasks)
+    for i, (src, clip) in enumerate(teaser_picks, 1):
+        tasks.append((clip.seconds, lambda i=i, src=src, clip=clip: teaser_task(i, src, clip)))
+    n_teasers = len(teaser_picks)
+
+    if opts.make_longform and opts.long_max:
+        fit_length(sources, opts, [c for _, c in teaser_picks])
     long_plan = _longform_plan(sources, photos, out, opts) if opts.make_longform else None
     if long_plan:
         tasks += long_plan["tasks"]
@@ -476,6 +538,7 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
     results = {k: f.result() for k, f in futs.items()}
     pool.shutdown()
     drafts = [results[k] for k in range(len(short_futs))]
+    teaser_drafts = [results[k] for k in range(first_teaser, first_teaser + n_teasers)]
     timings["render"] = round(time.time() - t2, 1)
 
     t3 = time.time()
@@ -493,7 +556,8 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
             "caption": "", "reason": f"{len(reel_items)} moments, one from each video and photo, in upload order",
         })
     if long_plan:
-        drafts.append(_longform_finish(long_plan, sources, photos, out, progress, music))
+        drafts.append(_longform_finish(long_plan, sources, photos, out, progress, music, opts))
+        drafts += teaser_drafts
     timings["join"] = round(time.time() - t3, 1)
 
     pickers = {s.plan_source for s in sources}
@@ -559,7 +623,8 @@ def _longform_plan(sources: list[Source], photos: list[Photo], out: Path, opts: 
     return {"tasks": tasks, "parts": [p for _, p in parts], "single": single, "chapters": chapters}
 
 
-def _longform_finish(plan: dict, sources: list[Source], photos: list[Photo], out: Path, progress, music) -> dict:
+def _longform_finish(plan: dict, sources: list[Source], photos: list[Photo], out: Path, progress, music,
+                     opts: Options | None = None) -> dict:
     total = len(sources)
     single = plan["single"]
     if not single:
@@ -586,9 +651,126 @@ def _longform_finish(plan: dict, sources: list[Source], photos: list[Photo], out
         "caption": (f"{total} videos joined. " if not single else "")
                    + f"Cut from {_mins(raw)} of raw footage to {_mins(kept)} "
                    f"({100 * (1 - kept / raw):.0f}% removed: {' and '.join(what)})."
-                   + (f" {used} photo{'s' if used != 1 else ''} worked in." if used else ""),
+                   + (f" {used} photo{'s' if used != 1 else ''} worked in." if used else "")
+                   + length_note(kept, opts, sources),
         "reason": "", "chapters": plan["chapters"],
     }
+
+
+# ---------- long-form length ----------
+
+def length_note(kept: float, opts: Options | None, sources: list[Source]) -> str:
+    if not opts or not opts.long_max:
+        return ""
+    if any(getattr(s, "trimmed", 0) for s in sources):
+        return f" Shortened to fit your {_mins(opts.long_max)} limit by leaving out the weakest stretches."
+    if kept < opts.long_max / 2:
+        return f" (Your setting aims for up to {_mins(opts.long_max)}; this footage only had {_mins(kept)} worth keeping.)"
+    return ""
+
+
+def fit_length(sources: list[Source], opts: Options, protect: list[Clip]) -> None:
+    """Long-form longer than the creator's limit: leave out the weakest stretches until it fits.
+    Talking videos lose whole sentences, sparsest speech first (rambling, long gaps), never the first two sentences or
+    anything a teaser shows. Videos without talking lose their calmest stretches. GUESS: density of speech and
+    on-screen activity stand in for "interesting" here; Claude doesn't rank every sentence."""
+    limit = float(opts.long_max)
+    kept = lambda: sum(b - a for s in sources for a, b in s.keep)
+    if kept() <= limit:
+        return
+    guard = [(c.start, c.end) for c in protect]
+    cands = []   # (score, source, kind, item)
+    for src in sources:
+        if src.plan and src.plan.sentences:
+            sents = src.plan.sentences
+            dropped = set(src.plan.drop_sentences)
+            for k, x in enumerate(sents):
+                if k < 2 or x.id in dropped or any(a <= x.start < b or a < x.end <= b for a, b in guard):
+                    continue
+                dur = max(x.end - x.start, 0.3)
+                cands.append((len(x.words) / dur, src, "sentence", x))
+        elif src.activity is not None:
+            sc = src.activity.score
+            fps = len(sc) / max(src.activity.duration, 0.1)
+            # Long calm-or-lively runs are judged in pieces of up to 4 s, so one long span can still lose its dull part.
+            pieces = []
+            for a, b in src.keep:
+                k = max(1, round((b - a) / 4.0))
+                pieces += [(a + (b - a) * i / k, a + (b - a) * (i + 1) / k) for i in range(k)]
+            src.keep = pieces
+            for a, b in pieces:
+                if any(a < gb and ga < b for ga, gb in guard):
+                    continue
+                seg = sc[int(a * fps):max(int(b * fps), int(a * fps) + 1)]
+                cands.append((float(seg.mean()) if len(seg) else 0.0, src, "span", (a, b)))
+    cands.sort(key=lambda c: c[0])
+    extra_drop: dict[int, set] = {}
+    over = kept() - limit
+    for score, src, kind, item in cands:
+        if over <= 0:
+            break
+        src.trimmed = True
+        if kind == "sentence":
+            extra_drop.setdefault(id(src), set()).add(item.id)
+            over -= item.end - item.start
+        else:
+            src.keep = [sp for sp in src.keep if sp != item]
+            over -= item[1] - item[0]
+    style = edit_style(opts)
+    for src in sources:
+        if not (src.plan and src.plan.sentences):
+            src.keep = merge_spans(src.keep)
+        if id(src) in extra_drop:
+            src.keep = longform_spans(src.plan.sentences, set(src.plan.drop_sentences) | extra_drop[id(src)],
+                                      src.duration, style)
+
+
+# ---------- promo teasers ----------
+
+def pick_teasers(sources: list[Source], picks: list[tuple[Source, Clip]], n: int) -> list[tuple[Source, Clip]]:
+    """The next-best moments the shorts didn't use; if there aren't enough, the best ones again (a teaser is cut
+    differently from the short anyway)."""
+    if n <= 0:
+        return []
+    used = {id(c) for _, c in picks}
+    left = [[c for c in s.shorts if id(c) not in used] for s in sources]
+    out: list[tuple[Source, Clip]] = []
+    while len(out) < n and any(left):
+        for s, q in zip(sources, left):
+            if q and len(out) < n:
+                out.append((s, q.pop(0)))
+    for s, c in picks:
+        if len(out) >= n:
+            break
+        out.append((s, c))
+    return out
+
+
+def teaser_spans(clip: Clip, max_s: float = 30.0) -> list[tuple[float, float]]:
+    """A teaser stops before the payoff: roughly the first 60% of the moment (10-30 s), on a cut, never the end."""
+    total = clip.seconds
+    target = min(max(0.6 * total, 10.0), max_s)
+    keep, got = [], 0.0
+    for a, b in clip.spans:
+        if got >= target or (keep and got + (b - a) > max_s):
+            break
+        keep.append((a, b))
+        got += b - a
+    if len(keep) == len(clip.spans):
+        if len(keep) > 1:
+            keep = keep[:-1]
+        else:
+            a, b = keep[0]
+            keep = [(a, a + min(b - a, target))]
+    return keep
+
+
+def end_card(ass: Path, text: str, start: float, end: float) -> None:
+    """Big boxed call to action in the middle of the picture for the last seconds."""
+    text = re.sub(r"[{}\\\n\r]+", " ", text).strip()[:90]
+    line = f"Dialogue: 2,{_ass_time(start)},{_ass_time(end)},Hook,,0,0,0,,{{\\an5\\fad(200,0)}}{text}\n"
+    with open(ass, "a", encoding="utf-8") as f:
+        f.write(line)
 
 
 def _mins(sec: float) -> str:
