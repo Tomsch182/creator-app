@@ -32,6 +32,16 @@ if not exist ".venv\Scripts\python.exe" (
 echo Checking the app's parts are installed...
 ".venv\Scripts\python.exe" -m pip install --disable-pip-version-check -q -r requirements.txt || goto :failed
 
+rem An NVIDIA graphics card makes transcribing several times faster. Its CUDA libraries come as Python packages
+rem (about 1 GB, one time). Without a card, or if this fails, everything still runs on the processor.
+where nvidia-smi >nul 2>nul
+if not errorlevel 1 (
+  ".venv\Scripts\python.exe" -c "import nvidia.cublas, nvidia.cudnn" >nul 2>nul || (
+    echo Found an NVIDIA graphics card. Installing what is needed to use it ^(one time, about 1 GB^)...
+    ".venv\Scripts\python.exe" -m pip install --disable-pip-version-check -q nvidia-cublas-cu12 "nvidia-cudnn-cu12>=9,<10" || echo Could not install the graphics card parts; using the processor instead.
+  )
+)
+
 rem Stop an older copy of the app that is still running, so the updated code is used.
 for /f "tokens=5" %%p in ('netstat -ano ^| findstr /r /c:":8765 .*LISTENING"') do (
   echo Stopping the copy of the app that was already running...

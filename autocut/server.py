@@ -29,7 +29,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
 from . import describe, social
-from .pipeline import Options, run_many
+from .pipeline import options_from, run_many
+from .render import IMAGE_EXT
 
 ROOT = Path(__file__).resolve().parent.parent          # repo folder: index.html, support.js
 LIBRARY = ROOT / "library"
@@ -150,7 +151,7 @@ def all_jobs() -> list[dict]:
 def process_job(job_id: str) -> None:
     try:
         job = load(job_id)
-        opts = Options(**job["options"])
+        opts = options_from(job["options"])
         d = LIBRARY / job_id
         now = time.time()
         update(job_id, status="running", step=1, step_label="Transcribing", step_pct=0, step_started=now, started=now)
@@ -178,6 +179,9 @@ def process_job(job_id: str) -> None:
         for dr in result["drafts"]:
             dr.setdefault("picker", result.get("plan_source"))
         copy = write_copy(result["drafts"], d)
+        for dr in result["drafts"]:   # YouTube chapters on the long-form, on the edited timeline
+            if dr.get("chapters") and dr.get("description") is not None and "0:00" not in dr["description"]:
+                dr["description"] = (dr["description"].rstrip() + "\n\n" + dr["chapters"]).strip()
         result.update(copy_source=copy["source"], copy_note=copy["note"])
         BACKEND.files_written()
         update(job_id, status="done", step=6, step_label="Done", finished=time.time(), **result)
@@ -757,12 +761,19 @@ class Handler(BaseHTTPRequestHandler):
             return None
         for f in files:
             ext = Path(f["name"]).suffix.lower()
-            if ext not in VIDEO_EXT:
-                self.fail(400, f"{f['name']} is not a video file I can read ({ext or 'no extension'}). Use MP4 or MOV.")
+            if ext not in VIDEO_EXT and ext not in IMAGE_EXT:
+                self.fail(400, f"{f['name']} is not a video or photo I can read ({ext or 'no extension'}). "
+                               "Use MP4 or MOV for videos, JPG or PNG for photos.")
                 return None
-        name = files[0]["name"] if len(files) == 1 else f"{len(files)} videos"
+        pics = sum(Path(f["name"]).suffix.lower() in IMAGE_EXT for f in files)
+        if pics == len(files):
+            self.fail(400, "Add at least one video. Photos go into the videos made from it.")
+            return None
+        vids = len(files) - pics
+        name = files[0]["name"] if len(files) == 1 else (
+            f"{vids} video{'s' if vids != 1 else ''}" + (f" + {pics} photo{'s' if pics != 1 else ''}" if pics else ""))
         try:
-            opts = Options(**json.loads(unquote(self.headers.get("X-Options") or "{}")))
+            opts = options_from(json.loads(unquote(self.headers.get("X-Options") or "{}")))
         except (TypeError, ValueError) as e:
             self.fail(400, f"bad options: {e}")
             return None
