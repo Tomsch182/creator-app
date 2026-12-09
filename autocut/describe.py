@@ -44,8 +44,10 @@ SCHEMA = {
                     "description": {"type": "string"},
                     "hashtags": {"type": "array", "items": {"type": "string"}},
                     "mood": {"type": "string", "enum": ["upbeat", "chill", "energetic", "funny", "calm", "dramatic"]},
+                    "music": {"type": "string"},
+                    "music_reason": {"type": "string"},
                 },
-                "required": ["id", "title", "caption", "description", "hashtags", "mood"],
+                "required": ["id", "title", "caption", "description", "hashtags", "mood", "music", "music_reason"],
                 "additionalProperties": False,
             },
         },
@@ -66,7 +68,10 @@ For each video write, {language}:
 - caption: for Instagram Reels, TikTok and Facebook. 1-2 short sentences (under 220 characters) that hook the viewer and match what the clip actually says. No hashtags in it.
 - description: for YouTube. For a Short: 1-2 sentences. For a long-form video: 2-4 short paragraphs; the first 150 characters must say what the viewer gets. No hashtags in it, no invented links, chapters or timestamps.
 - hashtags: 3-5 tags without the # sign, no spaces. Specific to the topic, one broader one is fine, no generic filler like fyp/viral. Use the creator's usual language.
-- mood: the background music that suits the video best, judged from the pictures and the talk: upbeat (happy, bright, feel-good), chill (relaxed talk, vlog, lifestyle), energetic (sport, action, fast-paced, hype), funny (playful, silly, comedy), calm (quiet, warm, reflective, nature) or dramatic (tense, suspense, serious, big reveal).
+- mood: the overall feel, judged from the pictures and the talk: upbeat (happy, bright, feel-good), chill (relaxed talk, vlog, lifestyle), energetic (sport, action, fast-paced, hype), funny (playful, silly, comedy), calm (quiet, warm, reflective, nature) or dramatic (tense, suspense, serious, big reveal).
+- music: the id of the background track from the list below that fits this video best, or "none". It plays quietly under the video's own sound. Match it to what actually happens on screen and its energy: how fast things move from frame to frame, how lively the people and the scene are, how serious or light the talk is. A race or a crowd party needs drive; a calm walk or a quiet talk needs something soft; a funny moment can take something playful. Only pick a game-like or chiptune track when the video is about games or is deliberately silly. Say "none" when the video's own sound should carry it alone: someone playing or singing music, music already playing loudly in the scene, sound that is the point (engines, nature, ASMR, a crowd chant), or a serious or emotional talk where music would feel wrong. Give different videos in this batch different tracks where several fit.
+- music_reason: a few words on why that track (or why none), e.g. "fast bike action, needs drive".
+{tracks}
 
 Write in the creator's own voice (first person), not as a marketer. All text uses one language and its normal script; no words from other languages unless they are names.
 {voice}
@@ -202,11 +207,17 @@ def language_rule(prefs: dict, items: list[dict]) -> str:
     return f"in {fallback} (none of the speech is reliable, so don't take the language from it)"
 
 
+def _tracks() -> str:
+    from .music import CATALOG, MOODS
+    return "Background tracks (id: title, mood, how it sounds):\n" + "\n".join(
+        f"  {t.id}: {t.title}, {MOODS[t.mood].lower()}, {t.feel}" for t in CATALOG)
+
+
 def write_with_claude(items: list[dict], prefs: dict) -> dict[str, dict]:
     import anthropic
 
     content: list[dict] = [{"type": "text", "text": PROMPT.format(
-        voice=_voice(prefs), language=language_rule(prefs, items), videos="(below)")}]
+        voice=_voice(prefs), language=language_rule(prefs, items), videos="(below)", tracks=_tracks())}]
     for it in items:
         speech = (f"UNRELIABLE ({it['problem']}), ignore: {it['text'][:400]}" if it["problem"] and it["text"]
                   else "none" if not it["text"] else it["text"])
@@ -360,6 +371,9 @@ def add_copy(drafts: list[dict], job_dir: Path, prefs: dict | None = None, use_c
         d["copy_source"] = "claude" if d["id"] in written else "transcript"
         if w.get("mood"):
             d["mood"] = w["mood"]
+        if w.get("music"):
+            d["music_pick"] = str(w["music"]).strip()
+            d["music_reason"] = str(w.get("music_reason") or "").strip()[:200]
     return {"source": source, "note": note}
 
 

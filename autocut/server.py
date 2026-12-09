@@ -75,16 +75,28 @@ class LocalBackend:
         self.queue: "queue.Queue[str]" = queue.Queue()
 
     def read(self, job_id: str) -> dict | None:
-        try:
-            return json.loads((LIBRARY / job_id / "job.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
+        f = LIBRARY / job_id / "job.json"
+        for attempt in range(5):     # Windows: a read can fail for a moment while another thread replaces the file
+            try:
+                return json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                if not (LIBRARY / job_id).is_dir():
+                    return None
+                time.sleep(0.05 * (attempt + 1))
+        return None
 
     def write(self, job: dict) -> None:
         d = LIBRARY / job["id"]
         tmp = d / "job.json.tmp"
         tmp.write_text(json.dumps(job, indent=1), encoding="utf-8")
-        os.replace(tmp, d / "job.json")
+        for attempt in range(5):     # Windows refuses the swap while a reader has job.json open; try again shortly
+            try:
+                os.replace(tmp, d / "job.json")
+                return
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
 
     def list(self) -> list[dict]:
         jobs = []
@@ -274,7 +286,7 @@ def cut_job(job_id: str) -> None:
 
 # ---------- music ----------
 
-def music_choice(dr: dict, choice: str, d: Path, level: str, avoid: set[str] = frozenset()) -> None:
+def music_choice(dr: dict, choice: str, d: Path, volume, avoid: set[str] = frozenset()) -> None:
     """Give one draft's video this music and record it on the draft. choice: "lib:<track id>", "auto" (a library
     track for the draft's mood), "mine" (your own track) or "" (no music). Raises RuntimeError with a readable message."""
     mine = music_file()
@@ -302,7 +314,10 @@ def music_choice(dr: dict, choice: str, d: Path, level: str, avoid: set[str] = f
         files, info = [], {"track": "", "name": ""}
     else:
         raise RuntimeError("Unknown music choice.")
-    music.set_track(d / dr["file"], files, bool(dr.get("speech", True)), level)
+    volume = music.volume_of(volume)
+    music.set_track(d / dr["file"], files, bool(dr.get("speech", True)), volume)
+    if files:
+        info["volume"] = volume
     dr.update(music=info, music_v=int(dr.get("music_v") or 0) + 1)
 
 
@@ -313,23 +328,42 @@ def add_job_music(job_id: str, drafts: list[dict], d: Path, opts) -> None:
     for dr in drafts:
         if opts.music_where == "silent" and dr.get("speech", True):
             continue
+        pick = dr.get("music_pick") or ""
+        this = choice
+        if choice == "auto" and pick == "none":       # Claude: the clip's own sound should carry it
+            dr["music"] = {"track": "", "name": ""}
+            dr["music_note"] = "Left without music: " + (dr.get("music_reason") or "its own sound carries it") + "."
+            continue
+        if choice == "auto" and pick in music.BY_ID and pick not in used:
+            this = "lib:" + pick                       # the track Claude picked from what the video shows
         try:
-            music_choice(dr, choice, d, opts.music_level, used)
+            music_choice(dr, this, d, job_volume(opts.__dict__), used)
             used.add((dr.get("music") or {}).get("track", "")[4:])
         except Exception as e:
             traceback.print_exc()
             dr["music_note"] = f"No music added: {e}"[:300]
 
 
-def change_music(job_id: str, draft_id: str, choice: str) -> None:
-    """Review's music picker, in the background: mix the new track, then save."""
+def job_volume(options: dict) -> int:
+    """The job's music volume; jobs from before the volume setting have music_level instead."""
+    if options.get("music_level") and options.get("music_volume") in (None, 20):
+        return music.volume_of(options["music_level"])
+    return music.volume_of(options.get("music_volume", music.DEFAULT_VOLUME))
+
+
+def change_music(job_id: str, draft_id: str, choice: str, volume=None) -> None:
+    """Review's music picker, in the background: mix the new track (or the same track at a new volume), then save."""
     d = LIBRARY / job_id
     err = ""
     try:
         job = load(job_id)
         dr = dict(next(x for x in job["drafts"] if x["id"] == draft_id))
-        level = (job.get("options") or {}).get("music_level") or "medium"
-        music_choice(dr, choice, d, level)
+        cur = dr.get("music") or {}
+        if volume is None:
+            volume = cur.get("volume") or job_volume(job.get("options") or {})
+        if choice == "same":
+            choice = cur.get("track", "")
+        music_choice(dr, choice, d, volume)
     except Exception as e:
         traceback.print_exc()
         err = str(e) if isinstance(e, RuntimeError) else f"{type(e).__name__}: {e}"
@@ -1274,7 +1308,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(dr)
 
     def set_music(self, job_id, draft_id):
-        choice = str(self.read_json().get("track", ""))
+        body = self.read_json()
+        choice = str(body.get("track", "same"))
+        volume = body.get("volume")
         with _lock:
             job = load(job_id)
             dr = next((d for d in job["drafts"] if d["id"] == draft_id), None)
@@ -1288,7 +1324,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.fail(409, "Still mixing the last change.")
             dr.update(music_busy=True, music_note="")
             save(job)
-        threading.Thread(target=change_music, args=(job_id, draft_id, choice), daemon=True).start()
+        threading.Thread(target=change_music, args=(job_id, draft_id, choice, volume), daemon=True).start()
         self.send_json(job)
 
     def edit_draft(self, job_id, draft_id):

@@ -6,9 +6,9 @@ author and page are recorded in CATALOG and written to library/music-library/LIC
 downloaded once from opengameart.org into library/music-library. (Like any freely available music, a track could
 still be wrongly claimed by someone else on YouTube; such a claim can be disputed with the CC0 page.)
 
-Mixing: talking clips keep their voice and get the music underneath, pushed down further whenever the voice is there
-(sidechain ducking), so the music fills the pauses and never covers the words. Clips without talking get the music in
-place of their own sound, as before. The video picture is copied, never re-encoded, so mixing takes seconds.
+Mixing: every clip keeps its own sound at full level and gets the music underneath, at the volume picked in Settings
+or Review. Under talking the music dips further whenever the voice is there (sidechain ducking), so it fills the
+pauses and never covers the words; clips without talking get a softer dip on their loud moments. The video picture is copied, never re-encoded, so mixing takes seconds.
 
 Before the first mix, the clip without music is kept in .work/no-music/, so the track can be changed or removed later
 from Review without cutting again.
@@ -48,6 +48,7 @@ class Track:
     author: str
     file: str        # path of the audio file on opengameart.org
     mood: str
+    feel: str = ""   # a few words on how it sounds, for Claude's pick (describe.py)
 
     @property
     def url(self) -> str:
@@ -64,51 +65,105 @@ class Track:
 
 # Every track below was checked on its page to carry the CC0 licence only (December 2026).
 CATALOG: list[Track] = [
-    Track("happy", "Happy", "Pro Sensory", "happy_song_1_0.mp3", "upbeat"),
-    Track("sunny-side-up-updated-version", "Sunny Side Up", "Pro Sensory", "sunny_side_up_updated_version_0.mp3", "upbeat"),
-    Track("reggae", "Reggae", "Pro Sensory", "regea_0.mp3", "upbeat"),
-    Track("raspberry-jam", "Raspberry Jam", "congusbongus", "raspberry_jam.ogg", "upbeat"),
-    Track("catchy", "Catchy", "Spring Spring", "catchy_0.ogg", "upbeat"),
-    Track("fruity", "Fruity", "Pro Sensory", "Fruity.wav", "upbeat"),
-    Track("hypnotic-chill-extended-4-minute-mix", "Hypnotic Chill", "cynicmusic", "2010_June_HypnoticChill_17.mp3", "chill"),
-    Track("funky-hip-hop-lofi-jam", "Funky Hip Hop Lofi Jam", "omfgdude", "CVP701Jam_0.ogg", "chill"),
-    Track("basically-not-fusion-jazz", "(Basically not) Fusion Jazz", "Spring Spring", "fusion%20jazz_0.ogg", "chill"),
-    Track("slow-stride", "Slow Stride", "isaiah658", "Slow%20Stride%20Loop_0.ogg", "chill"),
-    Track("calm-relax-1-synthwave-421k", "Synthwave 421k", "cynicmusic", "007_Synthwave_421k.mp3", "chill"),
-    Track("sims-type-beat", "Sims Type-Beat", "bertsz", "ld45.flac", "chill"),
+    Track("happy", "Happy", "Pro Sensory", "happy_song_1_0.mp3", "upbeat",
+          "cheerful bright pop, medium tempo"),
+    Track("sunny-side-up-updated-version", "Sunny Side Up", "Pro Sensory", "sunny_side_up_updated_version_0.mp3", "upbeat",
+          "light cheerful feel-good pop"),
+    Track("reggae", "Reggae", "Pro Sensory", "regea_0.mp3", "upbeat",
+          "laid-back reggae groove, sunny"),
+    Track("raspberry-jam", "Raspberry Jam", "congusbongus", "raspberry_jam.ogg", "upbeat",
+          "funky upbeat new-jack-swing groove"),
+    Track("catchy", "Catchy", "Spring Spring", "catchy_0.ogg", "upbeat",
+          "catchy upbeat electronic pop"),
+    Track("fruity", "Fruity", "Pro Sensory", "Fruity.wav", "upbeat",
+          "short bouncy cheerful pop loop"),
+    Track("hypnotic-chill-extended-4-minute-mix", "Hypnotic Chill", "cynicmusic", "2010_June_HypnoticChill_17.mp3", "chill",
+          "steady chill drum-and-bass, background-friendly"),
+    Track("funky-hip-hop-lofi-jam", "Funky Hip Hop Lofi Jam", "omfgdude", "CVP701Jam_0.ogg", "chill",
+          "relaxed lo-fi hip-hop groove"),
+    Track("basically-not-fusion-jazz", "(Basically not) Fusion Jazz", "Spring Spring", "fusion%20jazz_0.ogg", "chill",
+          "light easy jazz"),
+    Track("slow-stride", "Slow Stride", "isaiah658", "Slow%20Stride%20Loop_0.ogg", "chill",
+          "slow smooth chill groove"),
+    Track("calm-relax-1-synthwave-421k", "Synthwave 421k", "cynicmusic", "007_Synthwave_421k.mp3", "chill",
+          "relaxed dreamy synthwave"),
+    Track("sims-type-beat", "Sims Type-Beat", "bertsz", "ld45.flac", "chill",
+          "easy-going casual beat, 80 bpm"),
     Track("liquid-flame", "Liquid Flame", "Of Far Different Nature",
-          "Of%20Far%20Different%20Nature%20-%20Liquid%20Flame%20%28CC0%29.mp3", "energetic"),
-    Track("drum-and-bass", "Drum and Bass", "bertsz", "ld47.wav", "energetic"),
-    Track("tech-rave", "Tech Rave", "Frenchyboy", "TechRaveFaster.wav", "energetic"),
-    Track("montage", "Montage", "wipics", "montage_0.mp3", "energetic"),
-    Track("free-fall", "Free Fall", "TAD", "Free%20Fall_0.mp3", "energetic"),
+          "Of%20Far%20Different%20Nature%20-%20Liquid%20Flame%20%28CC0%29.mp3", "energetic",
+          "driving energetic electronic"),
+    Track("drum-and-bass", "Drum and Bass", "bertsz", "ld47.wav", "energetic",
+          "fast drum-and-bass loop"),
+    Track("tech-rave", "Tech Rave", "Frenchyboy", "TechRaveFaster.wav", "energetic",
+          "fast pounding dance/rave"),
+    Track("montage", "Montage", "wipics", "montage_0.mp3", "energetic",
+          "energetic sports-montage music"),
+    Track("free-fall", "Free Fall", "TAD", "Free%20Fall_0.mp3", "energetic",
+          "fast 8-bit chiptune (game-like)"),
     Track("hyperflight-racing", "Hyperflight Racing", "cynicmusic",
-          "2012_november_fakeAwake04%20back%20to%20A%20minor.wav", "energetic"),
-    Track("talking-cute", "Talking Cute", "Pro Sensory", "Talking%20Cute.wav", "funny"),
-    Track("cute-bass", "Cute Bass", "Pro Sensory", "cute_bass_0.mp3", "funny"),
-    Track("greens-are-good-for-you", "Greens Are Good for You", "Pro Sensory", "Greens%20are%20good%20for%20you.wav", "funny"),
-    Track("wild-jazz", "Wild Jazz", "Pro Sensory", "wild_jazz_0.mp3", "funny"),
-    Track("bouncy-hamster-dancing-menu-music", "Bouncy Hamster Dancing", "cynicmusic", "AlexBouncyMaster.wav", "funny"),
-    Track("im-misbehaving", "I'm Misbehaving", "Pro Sensory", "I%27m%20Misbehaving_0.wav", "funny"),
-    Track("just-you-and-me-guitar", "Just You and Me", "Pro Sensory", "Just%20you%20and%20me_2.mp3", "calm"),
-    Track("serenade-guitar", "Serenade", "Pro Sensory", "Serenade.wav", "calm"),
-    Track("calm-piano-1-vaporware", "Vaporware", "cynicmusic", "003_Vaporware_2.mp3", "calm"),
-    Track("calm-ambient-1-synthwave-4k", "Synthwave 4k", "cynicmusic", "001_Synthwave_4k_0.mp3", "calm"),
-    Track("november-snow", "November Snow", "cynicmusic", "155%20November_snow-33_tape_leveled.mp3", "calm"),
-    Track("the-love-cycle-guitar", "The Love Cycle", "Pro Sensory", "The%20love%20Cycle%20%28Guitar%29_0.mp3", "calm"),
-    Track("contemplation-0", "Contemplation", "Joth", "Contemplation.mp3", "calm"),
-    Track("the-hope", "The Hope", "TAD", "Hope.mp3", "dramatic"),
-    Track("new-sunrise", "New Sunrise", "nene", "New%20Sunrise.wav", "dramatic"),
-    Track("epic-endgame-cinematic", "Epic Endgame", "cynicmusic", "ChoirChordsBassMaster.wav", "dramatic"),
-    Track("a-legend-will-rise-orchestral", "A Legend Will Rise", "CodeManu", "A%20Legend%20Will%20Rise.mp3", "dramatic"),
-    Track("determined-pursuit-epic-orchestra-loop", "Determined Pursuit", "Emma_MA", "determined_pursuit_loop.wav", "dramatic"),
-    Track("heavy-heist", "Heavy Heist", "bertsz", "LD40%20Heavy%20Heist.flac", "dramatic"),
+          "2012_november_fakeAwake04%20back%20to%20A%20minor.wav", "energetic",
+          "racing electronic with acid bass"),
+    Track("talking-cute", "Talking Cute", "Pro Sensory", "Talking%20Cute.wav", "funny",
+          "cute light playful"),
+    Track("cute-bass", "Cute Bass", "Pro Sensory", "cute_bass_0.mp3", "funny",
+          "cute bouncy bass line"),
+    Track("greens-are-good-for-you", "Greens Are Good for You", "Pro Sensory", "Greens%20are%20good%20for%20you.wav", "funny",
+          "quirky playful"),
+    Track("wild-jazz", "Wild Jazz", "Pro Sensory", "wild_jazz_0.mp3", "funny",
+          "wild fast comedic jazz"),
+    Track("bouncy-hamster-dancing-menu-music", "Bouncy Hamster Dancing", "cynicmusic", "AlexBouncyMaster.wav", "funny",
+          "silly bouncy cartoon-like"),
+    Track("im-misbehaving", "I'm Misbehaving", "Pro Sensory", "I%27m%20Misbehaving_0.wav", "funny",
+          "mischievous sneaky playful"),
+    Track("just-you-and-me-guitar", "Just You and Me", "Pro Sensory", "Just%20you%20and%20me_2.mp3", "calm",
+          "soft warm acoustic guitar"),
+    Track("serenade-guitar", "Serenade", "Pro Sensory", "Serenade.wav", "calm",
+          "gentle romantic guitar"),
+    Track("calm-piano-1-vaporware", "Vaporware", "cynicmusic", "003_Vaporware_2.mp3", "calm",
+          "calm soft piano"),
+    Track("calm-ambient-1-synthwave-4k", "Synthwave 4k", "cynicmusic", "001_Synthwave_4k_0.mp3", "calm",
+          "calm ambient pads"),
+    Track("november-snow", "November Snow", "cynicmusic", "155%20November_snow-33_tape_leveled.mp3", "calm",
+          "ethereal ambient downtempo, lo-fi"),
+    Track("the-love-cycle-guitar", "The Love Cycle", "Pro Sensory", "The%20love%20Cycle%20%28Guitar%29_0.mp3", "calm",
+          "tender acoustic guitar"),
+    Track("contemplation-0", "Contemplation", "Joth", "Contemplation.mp3", "calm",
+          "quiet ambient texture, no melody"),
+    Track("the-hope", "The Hope", "TAD", "Hope.mp3", "dramatic",
+          "hopeful uplifting orchestral"),
+    Track("new-sunrise", "New Sunrise", "nene", "New%20Sunrise.wav", "dramatic",
+          "cinematic film score, builds slowly"),
+    Track("epic-endgame-cinematic", "Epic Endgame", "cynicmusic", "ChoirChordsBassMaster.wav", "dramatic",
+          "dramatic choir, horns and deep bass"),
+    Track("a-legend-will-rise-orchestral", "A Legend Will Rise", "CodeManu", "A%20Legend%20Will%20Rise.mp3", "dramatic",
+          "heroic orchestral"),
+    Track("determined-pursuit-epic-orchestra-loop", "Determined Pursuit", "Emma_MA", "determined_pursuit_loop.wav", "dramatic",
+          "frantic epic orchestra, chase/action"),
+    Track("heavy-heist", "Heavy Heist", "bertsz", "LD40%20Heavy%20Heist.flac", "dramatic",
+          "tense sneaky chiptune heist"),
 ]
 BY_ID = {t.id: t for t in CATALOG}
 
-# Music level under talking (integrated loudness of the music bed before ducking; the voice sits at -14 LUFS) and
-# for clips without talking (where the music is the only sound).
-LEVELS = {"low": (-30, -20), "medium": (-26, -16), "high": (-22, -14)}
+# Music volume, 0-100 (Settings and Review). The video's own sound always stays at full level (about -14 LUFS after
+# cutting); the music bed is levelled to bed_lufs(volume) before ducking, so 20 sits well in the background.
+VOLUMES = [10, 20, 35, 50, 70]
+DEFAULT_VOLUME = 20
+_OLD_LEVELS = {"low": 10, "medium": 20, "high": 35}
+
+
+def volume_of(v) -> int:
+    """0-100 from a number or an older low/medium/high setting."""
+    if isinstance(v, str) and v in _OLD_LEVELS:
+        return _OLD_LEVELS[v]
+    try:
+        return max(1, min(100, int(float(v))))
+    except (TypeError, ValueError):
+        return DEFAULT_VOLUME
+
+
+def bed_lufs(volume: int) -> float:
+    return round(max(-50 + 0.6 * volume_of(volume), -50) if volume_of(volume) <= 20 else min(-38 + 0.8 * (volume_of(volume) - 20), -10), 1)
+    # 10 -> -44, 20 -> -38 (default), 35 -> -26, 50 -> -14, 70 -> -10: clearly louder steps above the default
 
 _dl_lock = threading.Lock()
 _state = {"busy": False, "error": "", "done": 0}
@@ -210,11 +265,12 @@ def _has_audio(f: Path) -> bool:
     return bool(out.stdout.strip())
 
 
-def mix(video: Path, tracks: list[Path], out: Path, speech: bool, level: str = "medium") -> None:
-    """Put music under `video` (written to `out`). Several tracks play one after another with a 2 s crossfade, so a
-    long-form doesn't loop one song ten times; if they still run out, the whole playlist loops."""
+def mix(video: Path, tracks: list[Path], out: Path, speech: bool, volume=DEFAULT_VOLUME) -> None:
+    """Put music under `video` (written to `out`), keeping the video's own sound at full level. Several tracks play
+    one after another with a 2 s crossfade, so a long-form doesn't loop one song ten times; if they still run out,
+    the last one loops."""
     _, _, dur = probe(video)
-    bed, alone = LEVELS.get(level, LEVELS["medium"])
+    bed = bed_lufs(volume)
     lens = [max(_seconds(t), 1.0) for t in tracks]
     seq: list[int] = []
     total = 0.0
@@ -233,14 +289,17 @@ def mix(video: Path, tracks: list[Path], out: Path, speech: bool, level: str = "
         parts.append(f"[{last}][m{n}]acrossfade=d=2[x{n}]")
         last = f"x{n}"
     fade = min(2.0, dur / 4)
-    tail = (f"atrim=0:{dur:.3f},asetpts=PTS-STARTPTS,loudnorm=I={bed if speech else alone}:TP=-2,{fmt},"
+    tail = (f"atrim=0:{dur:.3f},asetpts=PTS-STARTPTS,loudnorm=I={bed}:TP=-2,{fmt},"
             f"afade=t=in:d=0.4,afade=t=out:st={max(dur - fade, 0):.3f}:d={fade:.3f}")
-    if speech and _has_audio(video):
+    if _has_audio(video):
         parts.append(f"[{last}]{tail}[mus]")
-        parts.append(f"[0:a]{fmt},asplit=2[voice][key]")
-        # Push the music down ~15 dB while the voice is there; let it come back up gently in the pauses.
-        parts.append("[mus][key]sidechaincompress=threshold=0.015:ratio=12:attack=15:release=600:knee=4[duck]")
-        parts.append("[voice][duck]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]")
+        parts.append(f"[0:a]{fmt},asplit=2[orig][key]")
+        # Talking: push the music down ~15 dB while the voice is there, back up gently in the pauses.
+        # No talking: a softer dip, so loud moments of the clip's own sound (a hit, a crowd, an engine) come through.
+        duck = ("threshold=0.015:ratio=12:attack=15:release=600:knee=4" if speech
+                else "threshold=0.03:ratio=4:attack=20:release=500:knee=6")
+        parts.append(f"[mus][key]sidechaincompress={duck}[duck]")
+        parts.append("[orig][duck]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]")
     else:
         parts.append(f"[{last}]{tail}[a]")
     graph = ";".join(parts)
@@ -258,7 +317,7 @@ def _place(src: Path, dest: Path) -> None:
         shutil.copy2(src, dest)
 
 
-def set_track(video: Path, tracks: list[Path], speech: bool, level: str = "medium") -> None:
+def set_track(video: Path, tracks: list[Path], speech: bool, volume=DEFAULT_VOLUME) -> None:
     """Give `video` this music (empty list = its own sound back). Keeps the version without music the first time."""
     keep = video.parent / ".work" / "no-music"
     keep.mkdir(parents=True, exist_ok=True)
@@ -267,7 +326,7 @@ def set_track(video: Path, tracks: list[Path], speech: bool, level: str = "mediu
         os.replace(video, dry)
     tmp = video.with_name(video.stem + "_music.mp4")
     if tracks:
-        mix(dry, tracks, tmp, speech, level)
+        mix(dry, tracks, tmp, speech, volume)
     else:
         _place(dry, tmp)
     os.replace(tmp, video)
