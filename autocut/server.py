@@ -542,6 +542,15 @@ main{max-width:420px;padding:56px 24px}p{color:#A6A6B8;line-height:1.5}</style><
 Connect to your home Wi-Fi, open the Creator App phone app once, and it works from anywhere after that.</p></main></body></html>"""
 
 
+def build_id() -> str:
+    """Changes whenever the app page on this computer is updated, so open phones and browsers reload themselves."""
+    try:
+        st = (ROOT / "index.html").stat()
+        return f"{st.st_mtime_ns:x}-{st.st_size:x}"
+    except OSError:
+        return ""
+
+
 def load_settings() -> dict | None:
     """The Settings screen's choices, or None before they were first saved."""
     try:
@@ -671,7 +680,7 @@ class Handler(BaseHTTPRequestHandler):
                                       "lan": [f"{ip}:{self.server.server_address[1]}" for ip in lan_addresses()] if lan else [],
                                       "claude_key": bool(os.environ.get("ANTHROPIC_API_KEY")),
                                       "multi": MAX_FILES, "music": music_file().name if music_file() else "",
-                                      "voice": load_voice()})
+                                      "voice": load_voice(), "build": build_id()})
             if path == "/api/remote":   # the phone app learns the tunnel address and its key here (paired phones only)
                 return self.send_json({"url": tunnel.public_url(), "token": _pair["token"]})
             if path == "/api/jobs":

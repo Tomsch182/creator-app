@@ -458,12 +458,27 @@ public class MainActivity extends Activity {
                 pendingChooser = cb;
                 Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
                 pick.addCategory(Intent.CATEGORY_OPENABLE);
-                String accept = java.util.Arrays.toString(params.getAcceptTypes());
-                pick.setType(accept.contains("audio") ? "audio/*" : "video/*");  // Settings asks for a music track
+                // Offer what the page asks for: videos and photos for uploads, audio for the music track.
+                java.util.LinkedHashSet<String> mimes = new java.util.LinkedHashSet<>();
+                for (String a : params.getAcceptTypes()) {
+                    for (String t : a.split(",")) {
+                        t = t.trim().toLowerCase(java.util.Locale.ROOT);
+                        if (t.contains("/")) mimes.add(t);
+                    }
+                }
+                if (mimes.isEmpty()) mimes.add("video/*");
+                if (mimes.size() == 1) {
+                    pick.setType(mimes.iterator().next());
+                } else {
+                    pick.setType("*/*");
+                    pick.putExtra(Intent.EXTRA_MIME_TYPES, mimes.toArray(new String[0]));
+                }
+                boolean photos = mimes.stream().anyMatch(m -> m.startsWith("image/"));
                 boolean many = params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE;
                 if (many) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 try {
-                    startActivityForResult(Intent.createChooser(pick, many ? "Choose videos" : "Choose a video"), PICK_VIDEO);
+                    startActivityForResult(Intent.createChooser(pick,
+                            photos ? "Choose videos and photos" : many ? "Choose videos" : "Choose a file"), PICK_VIDEO);
                 } catch (Exception e) {
                     pendingChooser = null;
                     return false;
