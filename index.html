@@ -43,7 +43,7 @@ main h1{font-size:26px !important}
 <div style="min-height: 100vh; background: #F6F6F3; color: #18181B; font-family: Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.5">
 <div style="background: #18181B; color: #fff; padding: 10px 24px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
 <sc-if value="{{live}}" hint-placeholder-val="{{false}}"><strong>Running on {{where}}</strong>
-<span style="color: #D4D4D8">Uploads are cut for real. Posting is still pretend: nothing connects to a real account or posts anywhere.</span></sc-if>
+<span style="color: #D4D4D8">Uploads are cut for real. Approved drafts post to the accounts you connect, and nowhere else.</span></sc-if>
 <sc-if value="{{!live}}" hint-placeholder-val="{{true}}"><strong>Clickable preview</strong>
 <span style="color: #D4D4D8">Fake data. Nothing connects to a real account or posts anywhere.</span></sc-if>
 <span class="guess">Guess</span>
@@ -108,9 +108,12 @@ main h1{font-size:26px !important}
 <p class="lbl">Setup · Connect accounts</p>
 <div>
 <h1 style="margin: 0 0 4px; font-size: 32px; line-height: 1.15">Connect where you post</h1>
-<p style="margin: 0; color: #52525B">These are the platforms you picked in question 12. Each button opens that platform's own sign-in. In this preview it only pretends.</p>
+<sc-if value="{{!live}}" hint-placeholder-val="{{true}}"><p style="margin: 0; color: #52525B">These are the platforms you picked in question 12. Each button opens that platform's own sign-in. In this preview it only pretends.</p></sc-if>
+<sc-if value="{{live}}" hint-placeholder-val="{{false}}"><p style="margin: 0; color: #52525B">Each button opens that platform's own sign-in. First add the platform's developer keys in Settings (SOCIAL_SETUP.md in the app folder walks you through it). Sign-in details stay on this computer, in social.json.</p></sc-if>
 </div>
-<p style="margin: 0; font-size: 14px; color: #3F3F46"><span class="guess">Guess</span> Launch set follows the platform research: YouTube, Instagram and Facebook Pages first, with TikTok joining once its audit passes. X and LinkedIn come later. Not decided yet.</p>
+<sc-if value="{{socialNotice}}" hint-placeholder-val="{{false}}"><p role="status" style="margin: 0; font-size: 14px; padding: 10px 12px; border-radius: 10px; background: {{socialNoticeBg}}; color: {{socialNoticeFg}}">{{socialNotice}}</p></sc-if>
+<sc-if value="{{notOnPc}}" hint-placeholder-val="{{false}}"><p style="margin: 0; font-size: 14px; background: #FDF3E1; color: #6B4100; padding: 10px 12px; border-radius: 10px">Connect accounts on your PC: open the app there (http://localhost:8765). The platforms only send you back to that address. Once connected, posting works from here too.</p></sc-if>
+<sc-if value="{{!live}}" hint-placeholder-val="{{true}}"><p style="margin: 0; font-size: 14px; color: #3F3F46"><span class="guess">Guess</span> Launch set follows the platform research: YouTube, Instagram and Facebook Pages first, with TikTok joining once its audit passes. X and LinkedIn come later. Not decided yet.</p></sc-if>
 <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px">
 <sc-for list="{{platforms}}" as="p" hint-placeholder-count="4">
 <div class="card" style="display: flex; flex-direction: column; gap: 10px">
@@ -120,7 +123,9 @@ main h1{font-size:26px !important}
 </div>
 <p style="margin: 0; font-size: 13px; color: #52525B">{{p.note}}</p>
 <sc-if value="{{p.warn}}" hint-placeholder-val="{{false}}"><p style="margin: 0; font-size: 13px; background: #FDF3E1; color: #6B4100; padding: 8px 10px; border-radius: 8px">{{p.warn}}</p></sc-if>
+<sc-if value="{{p.needsKeys}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{goSettings}}">Add developer keys in Settings</button></sc-if>
 <sc-if value="{{p.isIdle}}" hint-placeholder-val="{{true}}"><button class="btn primary" onClick="{{p.connect}}">Connect {{p.name}}</button></sc-if>
+<sc-if value="{{p.hasChoices}}" hint-placeholder-val="{{false}}"><label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">Post to<select value="{{p.choiceVal}}" onChange="{{p.onChoice}}"><sc-for list="{{p.choices}}" as="o" hint-placeholder-count="2"><option value="{{o.i}}">{{o.name}}</option></sc-for></select></label></sc-if>
 <sc-if value="{{p.isBusy}}" hint-placeholder-val="{{false}}"><button class="btn" disabled="{{true}}">Opening sign-in…</button></sc-if>
 <sc-if value="{{p.isDone}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{p.disconnect}}">Disconnect</button></sc-if>
 <sc-if value="{{p.isLater}}" hint-placeholder-val="{{false}}"><button class="btn" disabled="{{true}}">Coming after launch</button></sc-if>
@@ -242,8 +247,9 @@ main h1{font-size:26px !important}
 </div>
 </sc-if>
 <div style="display: flex; flex-wrap: wrap; gap: 6px">
-<sc-for list="{{d.chips}}" as="c" hint-placeholder-count="3"><span style="font-size: 12px; border: 1px solid #E4E4E7; border-radius: 999px; padding: 4px 10px; color: {{c.fg}}"><strong style="color: {{c.dot}}">{{c.abbr}}</strong> {{c.label}}</span></sc-for>
+<sc-for list="{{d.chips}}" as="c" hint-placeholder-count="3"><span style="font-size: 12px; border: 1px solid #E4E4E7; border-radius: 999px; padding: 4px 10px; color: {{c.fg}}"><strong style="color: {{c.dot}}">{{c.abbr}}</strong> {{c.label}}<sc-if value="{{c.url}}" hint-placeholder-val="{{false}}"> · <a href="{{c.url}}" target="_blank" rel="noopener">View</a></sc-if></span></sc-for>
 </div>
+<sc-for list="{{d.postNotes}}" as="n" hint-placeholder-count="0"><p style="margin: 0; font-size: 13px; padding: 8px 10px; border-radius: 8px; background: {{n.bg}}; color: {{n.fg}}"><strong>{{n.name}}:</strong> {{n.text}}</p></sc-for>
 <sc-if value="{{d.showTikTok}}" hint-placeholder-val="{{false}}">
 <div style="background: #F4F4F5; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600">Who can see this on TikTok?
@@ -264,7 +270,7 @@ main h1{font-size:26px !important}
 <button class="btn" onClick="{{d.discard}}">Discard</button>
 </div>
 </sc-if>
-<sc-if value="{{d.isDone}}" hint-placeholder-val="{{false}}"><div><button class="btn" onClick="{{d.undo}}">Undo</button></div></sc-if>
+<sc-if value="{{d.isDone}}" hint-placeholder-val="{{false}}"><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-if value="{{d.canRepost}}" hint-placeholder-val="{{false}}"><button class="btn primary" onClick="{{d.repost}}">{{d.repostLabel}}</button></sc-if><button class="btn" onClick="{{d.undo}}">{{d.undoLabel}}</button></div></sc-if>
 </div>
 </article>
 </sc-for>
@@ -283,6 +289,24 @@ main h1{font-size:26px !important}
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">Claude API key (from platform.claude.com, starts with sk-ant-)<input type="password" autocomplete="off" value="{{keyDraft}}" onChange="{{onKey}}" placeholder="sk-ant-..."></label>
 <div style="display: flex; flex-wrap: wrap; gap: 8px"><button class="btn primary" onClick="{{saveKey}}" disabled="{{!keyDraft}}">Save key</button><sc-if value="{{hasKey}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{clearKey}}">Remove key</button></sc-if></div>
 <p style="margin: 0; font-size: 13px; color: #52525B">{{keyNote}}</p>
+</section>
+<section class="card" style="display: flex; flex-direction: column; gap: 14px">
+<div><h2 style="margin: 0; font-size: 20px">Social accounts: developer keys</h2>
+<p style="margin: 2px 0 0; font-size: 14px; color: #52525B">Each platform only lets apps post after you register one with them, once. SOCIAL_SETUP.md in the app folder has the clicks for each. Paste the keys here; they are saved only on this computer (social.json) and sent only to that platform. Then connect your account under Connect accounts.</p></div>
+<sc-for list="{{keySections}}" as="k" hint-placeholder-count="3">
+<div style="border-top: 1px solid #E4E4E7; padding-top: 12px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline"><h3 style="margin: 0; font-size: 16px">{{k.title}}</h3><span style="font-size: 13px; font-weight: 600; color: {{k.fg}}">{{k.state}}</span></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px">
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">{{k.idLabel}}<input autocomplete="off" value="{{k.idVal}}" onChange="{{k.onId}}"></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">{{k.secretLabel}}<input type="password" autocomplete="off" value="{{k.secretVal}}" onChange="{{k.onSecret}}" placeholder="{{k.secretHint}}"></label>
+</div>
+<p style="margin: 0; font-size: 13px; color: #52525B">{{k.redirectLabel}} <code style="user-select: all">{{k.redirect}}</code></p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><button class="btn primary" onClick="{{k.save}}" disabled="{{!k.dirty}}">Save {{k.short}} keys</button><sc-if value="{{k.saved}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{k.clear}}">Remove keys</button></sc-if></div>
+</div>
+</sc-for>
+<div style="border-top: 1px solid #E4E4E7; padding-top: 12px">
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500; max-width: 320px">Who can see new YouTube uploads<select value="{{ytPrivacy}}" onChange="{{onYtPrivacy}}"><option value="public">Everyone (public)</option><option value="unlisted">Anyone with the link (unlisted)</option><option value="private">Only me (private)</option></select></label>
+</div>
 </section>
 </sc-if>
 <sc-if value="{{pairCode}}" hint-placeholder-val="{{false}}">
@@ -406,7 +430,8 @@ class Component extends DCLogic {
       up: -1, drafts: {}, mode: 'all',
       repost: false, threshold: '2x', cooldown: '30 days', maxRe: '2',
       promo: false, teasers: '1', delay: 'Same day', cta: 'Full video on my YouTube, link in bio', smart: false,
-      live: false, cloud: false, jobs: [], jobId: null, uploading: null, upPct: 0, upErr: '', editing: {}, hasKey: false, keyDraft: ''
+      live: false, cloud: false, jobs: [], jobId: null, uploading: null, upPct: 0, upErr: '', editing: {}, hasKey: false, keyDraft: '',
+      social: null, keyEdits: {}, socialNotice: '', socialErr: false
     };
     this.saveTimers = {};
     this.timers = [];
@@ -436,6 +461,7 @@ class Component extends DCLogic {
   }
   connect(key) {
     var self = this;
+    if (this.state.live) { location.href = 'oauth/' + key + '/start'; return; }
     var c = Object.assign({}, this.state.conn); c[key] = 'busy'; this.setState({ conn: c });
     this.later(function () { var d = Object.assign({}, self.state.conn); d[key] = 'done'; self.setState({ conn: d }); }, 900);
   }
@@ -452,8 +478,17 @@ class Component extends DCLogic {
       try { saved = JSON.parse(localStorage.getItem('creatorapp.answers') || 'null'); } catch (e) {}
       var patch = { live: true, cloud: !!h.cloud, hasKey: h.claude_key, pairCode: h.pair_code || '', lanAddr: (h.lan || []).join(', '), screen: 'upload' };
       if (saved) patch.ans = saved;
+      var q = new URLSearchParams(location.search);
+      if (q.get('connected') || q.get('social_error')) {
+        var nm = { youtube: 'YouTube', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok' };
+        patch.screen = 'connect';
+        patch.socialErr = !!q.get('social_error');
+        patch.socialNotice = q.get('social_error') ? 'Could not connect ' + q.get('social_error') : (nm[q.get('connected')] || q.get('connected')) + ' is connected.';
+        try { history.replaceState(null, '', location.pathname); } catch (e) {}
+      }
       self.setState(patch);
-      self.refreshJobs(true);
+      self.loadSocial();
+      self.refreshJobs(true).then(function () { self.watchPosts(); });
     }).catch(function () {});
   }
   api(method, path, body) {
@@ -593,6 +628,37 @@ class Component extends DCLogic {
       self.api('POST', 'api/jobs/' + jobId + '/drafts/' + draftId, body).catch(function () {});
     }, delay || 0);
   }
+  loadSocial() {
+    var self = this;
+    return this.api('GET', 'api/social').then(function (st) { self.setState({ social: st }); return st; }).catch(function () {});
+  }
+  socialCall(path, body) {
+    var self = this;
+    return this.api('POST', path, body || {}).then(function (st) {
+      var red = self.state.social && self.state.social.redirects;
+      st.redirects = red; self.setState({ social: st, socialNotice: '' }); return st;
+    }).catch(function (e) { self.setState({ socialNotice: e.message, socialErr: true }); });
+  }
+  postsBusy() {
+    return this.state.jobs.some(function (j) {
+      return (j.drafts || []).some(function (d) {
+        return Object.keys(d.posts || {}).some(function (k) { var st = d.posts[k].status; return st === 'queued' || st === 'posting'; });
+      });
+    });
+  }
+  watchPosts() {
+    var self = this;
+    clearTimeout(this.postTimer);
+    if (!this.postsBusy()) return;
+    this.postTimer = setTimeout(function () { self.refreshJobs(false).then(function () { self.watchPosts(); }, function () { self.watchPosts(); }); }, 3000);
+  }
+  publish(jobId, draftId, platforms) {
+    var self = this;
+    if (!platforms.length) return;
+    this.api('POST', 'api/jobs/' + jobId + '/drafts/' + draftId + '/publish', { platforms: platforms }).then(function () {
+      return self.refreshJobs(false);
+    }).then(function () { self.watchPosts(); }).catch(function (e) { self.setState({ socialNotice: 'Posting failed to start: ' + e.message, socialErr: true }); });
+  }
   saveKey(key) {
     var self = this;
     this.api('POST', 'api/key', { key: key }).then(function (r) { self.setState({ hasKey: r.claude_key, keyDraft: '' }); });
@@ -606,9 +672,10 @@ class Component extends DCLogic {
   renderVals() {
     var self = this, s = this.state;
     var go = function (screen) { return function () { self.setState({ screen: screen }); }; };
-    var wanted = this.wanted();
+    var wanted = s.live ? PL.filter(function (p) { return !p.later; }) : this.wanted();
     var live = wanted.filter(function (p) { return !p.later; });
-    var nConn = live.filter(function (p) { return s.conn[p.key] === 'done'; }).length;
+    var nConn = live.filter(function (p) { return s.live ? !!(s.social && s.social[p.key] && s.social[p.key].connected) : s.conn[p.key] === 'done'; }).length;
+    var onPc = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
     var job = s.live ? this.currentJob() : null;
     var upDone = s.live ? !!(job && job.status === 'done') : s.up >= STEPS.length;
     var list = s.live ? [] : upDone ? DRAFTS.slice(0, 4).concat(s.promo ? [DRAFTS[4], TEASER] : [DRAFTS[4]]) : [];
@@ -635,6 +702,7 @@ class Component extends DCLogic {
       });
     }
     var counts = { pending: 0, approved: 0, discarded: 0 };
+    var soc = s.social;
     var drafts = list.map(function (d) {
       var st = d.live ? Object.assign({ status: 'pending', priv: '' }, d.server, { editing: !!s.editing[d.id], trimmed: false, title: null, caption: null }) : self.draftState(d.id);
       if (d.live) { st.title = d.server.title; st.caption = d.server.caption; }
@@ -647,17 +715,33 @@ class Component extends DCLogic {
       var title = st.title != null ? st.title : d.title;
       var caption = st.caption != null ? st.caption : (d.teaser ? d.caption + ' ' + s.cta + '.' : d.caption);
       counts[st.status]++;
-      var hasTT = d.on.indexOf('tiktok') >= 0 && wanted.some(function (p) { return p.key === 'tiktok'; });
+      var hasTT = !d.live && d.on.indexOf('tiktok') >= 0 && wanted.some(function (p) { return p.key === 'tiktok'; });
+      var posts = (d.live && d.server.posts) || {};
+      var liveTargets = d.live ? d.on.filter(function (k) { return soc && soc[k] && soc[k].connected; }) : [];
+      var remaining = liveTargets.filter(function (k) { var ps = posts[k] && posts[k].status; return ps !== 'done' && ps !== 'queued' && ps !== 'posting'; });
+      var postNotes = [];
       var chips = d.on.map(function (k) {
         var p = PL.filter(function (x) { return x.key === k; })[0];
+        var name = k === 'youtube' ? (d.long ? 'YouTube' : 'YouTube Shorts') : k === 'instagram' ? 'Reels' : k === 'facebook' ? 'Facebook' : 'TikTok';
+        if (d.live) {
+          var post = posts[k], conn = !!(soc && soc[k] && soc[k].connected);
+          var lab = !post ? (conn ? (st.status === 'approved' ? 'not posted' : 'posts when approved') : 'not connected')
+            : post.status === 'queued' ? 'waiting to upload' : post.status === 'posting' ? 'uploading…'
+            : post.status === 'done' ? (k === 'tiktok' ? 'in your TikTok inbox' : 'posted') : 'failed';
+          if (post && post.status === 'error') postNotes.push({ name: p.name, text: post.error, bg: '#FDECEC', fg: '#8A1C1C' });
+          if (post && post.status === 'done' && post.note) postNotes.push({ name: p.name, text: post.note, bg: '#F4F4F5', fg: '#3F3F46' });
+          var good = post && post.status === 'done';
+          return { abbr: p.abbr, dot: p.color, fg: good ? '#1F6B35' : post && post.status === 'error' ? '#8A1C1C' : conn ? '#3F3F46' : '#71717A', label: name + ' · ' + lab, url: good ? post.url : '' };
+        }
         var isWanted = wanted.some(function (w) { return w.key === k; });
         if (!isWanted) return null;
         var ok = s.conn[k] === 'done';
-        var name = k === 'youtube' ? (d.long ? 'YouTube' : 'YouTube Shorts') : k === 'instagram' ? 'Reels' : k === 'facebook' ? 'Facebook' : 'TikTok';
-        return { abbr: p.abbr, dot: p.color, fg: ok ? '#3F3F46' : '#71717A', label: name + ' · ' + (ok ? d.time : 'not connected') };
+        return { abbr: p.abbr, dot: p.color, fg: ok ? '#3F3F46' : '#71717A', label: name + ' · ' + (ok ? d.time : 'not connected'), url: '' };
       }).filter(Boolean);
+      var nameOf = function (k) { return PL.filter(function (x) { return x.key === k; })[0].name.replace(' Page', ''); };
       var blocked = hasTT && !st.priv;
-      var statusLabel = st.status === 'approved' ? (d.live ? 'Approved · posts ' + d.time : 'Scheduled · ' + d.time) : st.status === 'discarded' ? 'Discarded' : 'Waiting for you';
+      var statusLabel = st.status === 'approved' ? (d.live ? 'Approved' : 'Scheduled · ' + d.time) : st.status === 'discarded' ? 'Discarded' : 'Waiting for you';
+      var anyPosted = Object.keys(posts).some(function (k) { return posts[k].status !== 'error'; });
       return {
         kind: d.kind, dur: st.trimmed ? 'trimmed' : d.dur, title: title, caption: caption, tags: d.tags, chips: chips,
         tw: d.live ? (d.long ? '320px' : '170px') : d.long ? '220px' : '108px', th: d.long ? '124px' : '192px', tbg: d.tbg,
@@ -669,14 +753,29 @@ class Component extends DCLogic {
         hasVideo: !!d.live, noVideo: !d.live, videoUrl: d.videoUrl || '', downloadUrl: d.downloadUrl || '',
         from: d.from || '', why: d.why || '', canTrim: !d.live,
         showTikTok: hasTT && st.status === 'pending', tkPrivacy: st.priv, blocked: blocked,
-        approveLabel: hasTT ? (blocked ? 'Pick TikTok audience first' : 'Approve, incl. TikTok') : 'Approve',
+        approveLabel: d.live ? (remaining.length ? 'Approve and post to ' + remaining.map(nameOf).join(', ') : 'Approve (no accounts connected)') : hasTT ? (blocked ? 'Pick TikTok audience first' : 'Approve, incl. TikTok') : 'Approve',
+        postNotes: postNotes,
+        canRepost: d.live && st.status === 'approved' && remaining.length > 0,
+        repostLabel: 'Post to ' + remaining.map(nameOf).join(', '),
+        repost: function () { self.publish(d.jobId, d.draftId, remaining); },
+        undoLabel: d.live && anyPosted ? 'Back to waiting (doesn\'t delete posts)' : 'Undo',
         trimLabel: st.trimmed ? 'Undo trim' : 'Trim start and end',
         onPrivacy: function (e) { setD({ priv: e.target.value }); },
         onTitle: function (e) { setD({ title: e.target.value }, 700); },
         onCaption: function (e) { setD({ caption: e.target.value }, 700); },
         toggleEdit: function () { setD({ editing: !st.editing }); },
         trim: function () { self.setDraft(d.id, { trimmed: !st.trimmed }); },
-        approve: function () { setD({ status: 'approved', editing: false }); },
+        approve: function () {
+          setD({ status: 'approved', editing: false });
+          if (d.live && remaining.length) {
+            var key = self.liveDraftKey(d.jobId, d.draftId);
+            // save any pending title/caption edits before the upload reads them
+            clearTimeout(self.saveTimers[key]);
+            var body = Object.assign({}, (self.pendingPatch || {})[key], { status: 'approved' });
+            if (self.pendingPatch) delete self.pendingPatch[key];
+            self.api('POST', 'api/jobs/' + d.jobId + '/drafts/' + d.draftId, body).then(function () { self.publish(d.jobId, d.draftId, remaining); });
+          }
+        },
         discard: function () { setD({ status: 'discarded', editing: false }); },
         undo: function () { setD({ status: 'pending' }); }
       };
@@ -723,17 +822,64 @@ class Component extends DCLogic {
       goConnect: go('connect'), goUpload: go('upload'), goReview: go('review'),
       goOnboardLast: function () { self.setState({ screen: 'onboard', ob: 2 }); },
       platforms: wanted.map(function (p) {
+        if (s.live) {
+          var so = (s.social && s.social[p.key]) || {};
+          var lc = so.connected ? 'done' : so.has_keys ? 'idle' : 'keys';
+          var liveNote = { youtube: 'Shorts and long-form. Uploads stay private until Google audits your developer project; see SOCIAL_SETUP.md.', instagram: 'Shorts as Reels, from your Creator account (it must be linked to your Facebook Page).', facebook: 'Shorts as Reels, long-form as Page videos.', tiktok: 'Shorts go to your TikTok inbox; you tap the notification in TikTok to post, and pick who sees it there.' }[p.key];
+          return {
+            name: p.name, abbr: p.abbr, color: p.color, note: liveNote, warn: '',
+            status: so.connected ? 'Connected as ' + so.account : lc === 'keys' ? 'Needs developer keys' : 'Not connected',
+            statusFg: so.connected ? '#1F6B35' : '#52525B',
+            needsKeys: lc === 'keys', isIdle: lc === 'idle' && onPc, isBusy: false, isDone: lc === 'done', isLater: false,
+            hasChoices: so.connected && (so.choices || []).length > 1,
+            choices: (so.choices || []).map(function (n, i) { return { name: n, i: String(i) }; }),
+            choiceVal: String(Math.max(0, (so.choices || []).indexOf(so.account))),
+            onChoice: function (e) { self.socialCall('api/social/' + p.key + '/choose', { index: Number(e.target.value) }); },
+            connect: function () { self.connect(p.key); },
+            disconnect: function () { self.socialCall('api/social/' + p.key + '/disconnect'); }
+          };
+        }
         var c = p.later ? 'later' : (s.conn[p.key] || 'idle');
         return {
           name: p.name, abbr: p.abbr, color: p.color, note: p.note, warn: p.warn || '',
           status: c === 'done' ? 'Connected as ' + p.who : c === 'busy' ? 'Connecting…' : c === 'later' ? 'Not available at launch' : 'Not connected',
           statusFg: c === 'done' ? '#1F6B35' : '#52525B',
-          isIdle: c === 'idle', isBusy: c === 'busy', isDone: c === 'done', isLater: c === 'later',
+          isIdle: c === 'idle', isBusy: c === 'busy', isDone: c === 'done', isLater: c === 'later', needsKeys: false, hasChoices: false, choices: [],
           connect: function () { self.connect(p.key); },
           disconnect: function () { var d = Object.assign({}, s.conn); d[p.key] = 'idle'; self.setState({ conn: d }); }
         };
       }),
       connectedSummary: nConn + ' of ' + live.length + ' connected. You can add more later.',
+      goSettings: go('settings'),
+      notOnPc: s.live && !onPc,
+      socialNotice: s.socialNotice, socialNoticeBg: s.socialErr ? '#FDECEC' : '#E8F5EC', socialNoticeFg: s.socialErr ? '#8A1C1C' : '#1F4D2B',
+      ytPrivacy: (s.social && s.social.youtube_privacy) || 'public',
+      onYtPrivacy: function (e) { self.socialCall('api/social/prefs', { youtube_privacy: e.target.value }); },
+      keySections: [
+        { sec: 'youtube', plat: 'youtube', title: 'YouTube (Google Cloud)', short: 'YouTube', idLabel: 'OAuth client ID', secretLabel: 'Client secret', redirectLabel: 'Google picks the address itself for a Desktop app client. For reference, it is' },
+        { sec: 'meta', plat: 'facebook', title: 'Facebook Page and Instagram (one Meta app)', short: 'Meta', idLabel: 'App ID', secretLabel: 'App secret', redirectLabel: 'Add both of these to Valid OAuth Redirect URIs:' },
+        { sec: 'tiktok', plat: 'tiktok', title: 'TikTok', short: 'TikTok', idLabel: 'Client key', secretLabel: 'Client secret', redirectLabel: 'Redirect URI to add under Login Kit (Desktop):' }
+      ].map(function (k) {
+        var so = (s.social && s.social[k.plat]) || {}, ed = s.keyEdits[k.sec] || {};
+        var red = (s.social && s.social.redirects) || {};
+        var setEd = function (patch) { var all = Object.assign({}, s.keyEdits); all[k.sec] = Object.assign({}, all[k.sec], patch); self.setState({ keyEdits: all }); };
+        var idVal = ed.id != null ? ed.id : (so.client_id || '');
+        return {
+          title: k.title, short: k.short, idLabel: k.idLabel, secretLabel: k.secretLabel, redirectLabel: k.redirectLabel,
+          redirect: k.sec === 'meta' ? [red.facebook, red.instagram].join('  and  ') : red[k.plat] || '',
+          saved: !!so.has_keys, state: so.has_keys ? 'Saved' : 'Not set', fg: so.has_keys ? '#1F6B35' : '#6B4100',
+          idVal: idVal, secretVal: ed.secret || '', secretHint: so.has_keys ? 'Saved. Type a new one to replace it.' : '',
+          dirty: (ed.id != null && ed.id.trim() !== (so.client_id || '')) || !!(ed.secret && ed.secret.trim()),
+          onId: function (e) { setEd({ id: e.target.value }); },
+          onSecret: function (e) { setEd({ secret: e.target.value }); },
+          save: function () {
+            self.socialCall('api/social/keys', { section: k.sec, client_id: idVal.trim(), client_secret: (ed.secret || '').trim() }).then(function () {
+              var all = Object.assign({}, self.state.keyEdits); delete all[k.sec]; self.setState({ keyEdits: all });
+            });
+          },
+          clear: function () { self.socialCall('api/social/keys', { section: k.sec, client_id: '', client_secret: '' }); }
+        };
+      }),
       live: s.live,
       upIdleDemo: !s.live && s.up < 0,
       upIdleLive: s.live && !s.uploading && !job && !s.upErr,
@@ -774,7 +920,7 @@ class Component extends DCLogic {
       readyNote: s.live
         ? (job && job.plan_source === 'heuristic' ? 'Moments were chosen by the simple picker. Add a Claude key in Settings for smarter picks.' : 'Moments and titles were chosen by Claude.')
         : 'A notification would tell you this on your phone.',
-      reviewSub: s.live ? 'Watch each draft, fix the title and caption, then approve or discard. Posting is not connected yet, so approving only marks a draft; use Download to post it yourself.' : 'Nothing goes out until you approve it. Approved posts drop into the schedule at the times shown.',
+      reviewSub: s.live ? (nConn ? 'Watch each draft, fix the title and caption, then approve or discard. Approving uploads it right away to the connected accounts shown on it.' : 'Watch each draft, fix the title and caption, then approve or discard. No accounts are connected yet, so approving only marks a draft; connect them under Connect accounts.') : 'Nothing goes out until you approve it. Approved posts drop into the schedule at the times shown.',
       hasKey: s.hasKey, keyDraft: s.keyDraft,
       pairCode: s.pairCode || '', lanAddr: s.lanAddr || '',
       where: s.cloud ? 'your cloud server' : 'your computer',

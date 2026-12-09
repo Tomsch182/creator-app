@@ -4,7 +4,7 @@
 
 Listens on this computer only (add --lan to let phones on your Wi-Fi in; they pair once with the code printed in the
 window). Videos and drafts are kept in ./library/.
-Posting to social platforms is not wired up yet; approving a draft only marks it approved.
+Approving a draft posts it to the accounts connected under Connect accounts (see autocut/social.py).
 """
 from __future__ import annotations
 
@@ -26,8 +26,9 @@ import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlencode, urlparse
 
+from . import social
 from .pipeline import Options, run
 
 ROOT = Path(__file__).resolve().parent.parent          # repo folder: index.html, support.js
@@ -45,6 +46,8 @@ PAIR_FILE = LIBRARY / "pairing.json"
 # code from CREATOR_PAIR_CODE.
 CLOUD = os.environ.get("CREATOR_CLOUD") == "1"
 OPEN_PATHS = {"/api/hello", "/pair", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/sw.js"}            # reachable before pairing (discovery + the pairing form)
+_posts: "queue.Queue[tuple[str, str, str]]" = queue.Queue()   # (job id, draft id, platform)
+PORT = 8765
 
 # ---------- job storage ----------
 # Job records and the video files live in LIBRARY on this computer. A hosted version can swap
@@ -166,6 +169,51 @@ def recover() -> None:
         if job.get("status") in ("queued", "running"):
             update(job["id"], status="queued", step=0, step_label="Waiting")
             BACKEND.enqueue(job["id"])
+
+
+# ---------- background poster: one upload at a time ----------
+
+def set_post(job_id: str, draft_id: str, platform: str, **fields) -> None:
+    with _lock:
+        job = load(job_id)
+        for dr in job["drafts"]:
+            if dr["id"] == draft_id:
+                posts = dr.setdefault("posts", {})
+                posts[platform] = dict(posts.get(platform) or {}, **fields)
+        save(job)
+
+
+def poster() -> None:
+    while True:
+        job_id, draft_id, platform = _posts.get()
+        try:
+            job = load(job_id)
+            dr = next(d for d in job["drafts"] if d["id"] == draft_id)
+            set_post(job_id, draft_id, platform, status="posting", error="", note="")
+            res = social.publish(platform, LIBRARY / job_id / dr["file"], dr.get("title", ""),
+                                 dr.get("caption", ""), dr.get("kind") != "Long-form", float(dr.get("seconds") or 0))
+            set_post(job_id, draft_id, platform, status="done", url=res.get("url", ""), note=res.get("note", ""),
+                     at=time.time())
+            print(f"Posted {draft_id} to {platform}: {res.get('url') or res.get('note')}")
+        except Exception as e:
+            if not isinstance(e, social.SocialError):
+                traceback.print_exc()
+            msg = str(e) if isinstance(e, social.SocialError) else f"{type(e).__name__}: {e}"
+            try:
+                set_post(job_id, draft_id, platform, status="error", error=msg[:400])
+            except Exception:
+                traceback.print_exc()
+
+
+def recover_posts() -> None:
+    """Uploads cut off by closing the app are not retried on their own (that could post twice)."""
+    for job in all_jobs():
+        for dr in job.get("drafts") or []:
+            for platform, post in (dr.get("posts") or {}).items():
+                if post.get("status") in ("queued", "posting"):
+                    set_post(job["id"], dr["id"], platform, status="error",
+                             error="The app was closed while posting. Check the platform, then press Retry if "
+                                   "it isn't there.")
 
 
 def load_key() -> None:
@@ -334,6 +382,13 @@ class Handler(BaseHTTPRequestHandler):
                                       "claude_key": bool(os.environ.get("ANTHROPIC_API_KEY"))})
             if path == "/api/jobs":
                 return self.send_json({"jobs": all_jobs()})
+            if path == "/api/social":
+                st = social.status()
+                st["redirects"] = {p: social.redirect_uri(p, PORT) for p in social.PLATFORMS}
+                return self.send_json(st)
+            m = re.fullmatch(r"/oauth/([a-z]+)/(start|callback)", path)
+            if m and m.group(1) in social.PLATFORMS:
+                return self.oauth(m.group(1), m.group(2), {k: v[0] for k, v in parse_qs(url.query).items()})
             m = re.fullmatch(r"/api/jobs/([^/]+)", path)
             if m:
                 return self.send_json(load(m.group(1)))
@@ -351,6 +406,28 @@ class Handler(BaseHTTPRequestHandler):
             self.fail(404, "not found")
         except (BrokenPipeError, ConnectionResetError):
             pass
+
+    def redirect(self, location: str):
+        self.send_response(302)
+        self.send_header("Location", location)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def oauth(self, platform: str, step: str, query: dict):
+        home = f"http://localhost:{PORT}/"
+        label = {"youtube": "YouTube", "facebook": "Facebook", "instagram": "Instagram", "tiktok": "TikTok"}[platform]
+        try:
+            if step == "start":
+                return self.redirect(social.auth_url(platform, PORT))
+            name = social.finish_auth(platform, query, PORT)
+            print(f"Connected {platform} as {name}")
+            return self.redirect(home + "?" + urlencode({"connected": platform}))
+        except social.SocialError as e:
+            return self.redirect(home + "?" + urlencode({"social_error": f"{label}: {e}"}))
+        except Exception as e:
+            traceback.print_exc()
+            return self.redirect(home + "?" + urlencode({"social_error": f"{label}: {type(e).__name__}: {e}"}))
 
     def send_file(self, f: Path, download=False):
         if not f.is_file():
@@ -419,6 +496,25 @@ class Handler(BaseHTTPRequestHandler):
             m = re.fullmatch(r"/api/jobs/([^/]+)/drafts/([^/]+)", path)
             if m:
                 return self.edit_draft(m.group(1), m.group(2))
+            m = re.fullmatch(r"/api/jobs/([^/]+)/drafts/([^/]+)/publish", path)
+            if m:
+                return self.publish(m.group(1), m.group(2))
+            if path == "/api/social/keys":
+                b = self.read_json()
+                social.save_keys(str(b.get("section", "")), str(b.get("client_id", "")),
+                                 str(b.get("client_secret", "")))
+                return self.send_json(social.status())
+            if path == "/api/social/prefs":
+                b = self.read_json()
+                social.save_prefs(**{k: str(v) for k, v in b.items() if k in ("youtube_privacy",)})
+                return self.send_json(social.status())
+            m = re.fullmatch(r"/api/social/([a-z]+)/(disconnect|choose)", path)
+            if m and m.group(1) in social.PLATFORMS:
+                if m.group(2) == "disconnect":
+                    social.disconnect(m.group(1))
+                else:
+                    social.choose_account(m.group(1), int(self.read_json().get("index", -1)))
+                return self.send_json(social.status())
             m = re.fullmatch(r"/api/jobs/([^/]+)/retry", path)
             if m:
                 job = update(m.group(1), status="queued", step=0, step_label="Waiting", error="")
@@ -540,6 +636,28 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json({"size": f.stat().st_size} if ok else {"error": "piece was cut off", "size": offset},
                        200 if ok else 400)
 
+    def publish(self, job_id, draft_id):
+        wanted = self.read_json().get("platforms") or []
+        st = social.status()
+        with _lock:
+            job = load(job_id)
+            dr = next((d for d in job["drafts"] if d["id"] == draft_id), None)
+            if dr is None:
+                return self.fail(404, "no such draft")
+            posts = dr.setdefault("posts", {})
+            queued = []
+            for p in wanted:
+                if p not in social.PLATFORMS or not st[p]["connected"]:
+                    continue
+                if (posts.get(p) or {}).get("status") in ("queued", "posting", "done"):
+                    continue          # never post the same draft twice to one platform
+                posts[p] = {"status": "queued"}
+                queued.append(p)
+            save(job)
+        for p in queued:
+            _posts.put((job_id, draft_id, p))
+        self.send_json(dr)
+
     def edit_draft(self, job_id, draft_id):
         patch = {k: v for k, v in self.read_json().items() if k in DRAFT_FIELDS and isinstance(v, str)}
         with _lock:
@@ -558,6 +676,8 @@ def serve(host: str, port: int) -> Server:
     load_key()
     load_pairing()
     BACKEND.start()
+    recover_posts()
+    threading.Thread(target=poster, daemon=True).start()
     return Server((host, port), Handler)
 
 
@@ -567,6 +687,8 @@ def main() -> None:
     p.add_argument("--no-browser", action="store_true")
     p.add_argument("--lan", action="store_true", help="also accept phones on the home network (they must pair)")
     args = p.parse_args()
+    global PORT
+    PORT = args.port
 
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
         raise SystemExit("ffmpeg is not installed or not on PATH. On Windows: winget install Gyan.FFmpeg, "
