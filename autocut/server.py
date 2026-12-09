@@ -41,7 +41,8 @@ MUSIC_LIB = LIBRARY / "music-library"    # built-in free tracks by mood, downloa
 MAX_FILES = 30                           # videos in one upload
 STATIC = {"/": "index.html", "/index.html": "index.html", "/support.js": "support.js", "/sw.js": "sw.js",
           "/manifest.webmanifest": "manifest.webmanifest", "/icon-192.png": "icon-192.png",
-          "/icon-512.png": "icon-512.png"}
+          "/icon-512.png": "icon-512.png", "/logo.svg": "logo.svg", "/favicon-32.png": "favicon-32.png",
+          "/favicon-64.png": "favicon-64.png", "/apple-touch-icon.png": "apple-touch-icon.png"}
 SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 DRAFT_FIELDS = {"status", "title", "caption", "description", "hashtags", "priv", "fav"}  # fav: "1" or ""
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi"}
@@ -53,7 +54,8 @@ GROWTH_FILE = LIBRARY / "growth.json"       # views summary: learned posting tim
 # Cloud mode (for a future hosted version): nobody counts as "this computer"; every phone or browser must pair once, with the
 # code from CREATOR_PAIR_CODE.
 CLOUD = os.environ.get("CREATOR_CLOUD") == "1"
-OPEN_PATHS = {"/api/hello", "/pair", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/sw.js"}            # reachable before pairing (discovery + the pairing form)
+OPEN_PATHS = {"/api/hello", "/pair", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/sw.js", "/logo.svg",
+              "/favicon-32.png", "/favicon-64.png", "/apple-touch-icon.png"}            # reachable before pairing (discovery + the pairing form)
 _posts: "queue.Queue[tuple[str, str, str]]" = queue.Queue()   # (job id, draft id, platform)
 PORT = 8765
 # Requests from the internet arrive through a Cloudflare tunnel: cloudflared (started by this app, see tunnel.py) passes
@@ -667,13 +669,13 @@ def lan_addresses() -> list[str]:
 
 
 PAIR_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Pair your phone</title>
-<style>body{margin:0;font-family:Inter,system-ui,sans-serif;background:#0A0A0F;color:#F4F4F7;display:flex;justify-content:center;
-background-image:radial-gradient(700px 400px at 80%% -10%%,rgba(124,58,237,.25),transparent 60%%)}
-main{max-width:420px;width:100%%;box-sizing:border-box;padding:56px 24px;display:flex;flex-direction:column;gap:16px}h1{margin:0;font-size:28px}
-p{margin:0;color:#A6A6B8;line-height:1.5}input{font-size:28px;letter-spacing:.3em;text-align:center;padding:14px;width:100%%;box-sizing:border-box;
-border:1px solid #34344A;border-radius:14px;background:#13131B;color:#F4F4F7}button{font-size:17px;font-weight:600;padding:15px;border:0;border-radius:14px;
-background:linear-gradient(135deg,#7C3AED,#DB2777);color:#fff}.err{color:#FCA5A5;font-weight:600}</style></head><body><main>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Pair your phone</title><link rel="icon" href="favicon-64.png">
+<style>body{margin:0;font-family:Inter,system-ui,sans-serif;background:#050505;color:#F5F5F2;display:flex;justify-content:center}
+main{max-width:420px;width:100%%;box-sizing:border-box;padding:56px 24px;display:flex;flex-direction:column;gap:16px}h1{margin:0;font-size:28px;letter-spacing:-.02em}
+img{width:56px;height:auto}p{margin:0;color:#A3A3A3;line-height:1.5}input{font-size:28px;letter-spacing:.3em;text-align:center;padding:14px;width:100%%;box-sizing:border-box;
+border:1px solid #2E2E2E;border-radius:12px;background:#0E0E0E;color:#F5F5F2}input:focus{outline:none;border-color:#D4FF3F}
+button{font-size:17px;font-weight:700;padding:15px;border:0;border-radius:12px;background:#D4FF3F;color:#0A0A0A}.err{color:#FF8A80;font-weight:600}</style></head><body><main>
+<img src="logo.svg" alt="">
 <h1>Pair this phone</h1>
 <p>Type your <b>pairing code</b>. %(hint)s You only do this once per phone.</p>%(err)s
 <form method="post" action="pair"><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12"
@@ -682,8 +684,8 @@ required autofocus aria-label="Pairing code"><br><br><button style="width:100%%"
 
 REMOTE_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Creator App</title>
-<style>body{margin:0;font-family:Inter,system-ui,sans-serif;background:#0A0A0F;color:#F4F4F7;display:flex;justify-content:center}
-main{max-width:420px;padding:56px 24px}p{color:#A6A6B8;line-height:1.5}</style></head><body><main>
+<style>body{margin:0;font-family:Inter,system-ui,sans-serif;background:#050505;color:#F5F5F2;display:flex;justify-content:center}
+main{max-width:420px;padding:56px 24px}p{color:#A3A3A3;line-height:1.5}</style></head><body><main>
 <h1>Pair on home Wi-Fi first</h1><p>For safety, a phone can only be paired while it is on the same Wi-Fi as the computer.
 Connect to your home Wi-Fi, open the Creator App phone app once, and it works from anywhere after that.</p></main></body></html>"""
 
@@ -890,7 +892,7 @@ class Handler(BaseHTTPRequestHandler):
         if not f.is_file():
             return self.fail(404, "not found")
         size = f.stat().st_size
-        ctype = {".webmanifest": "application/manifest+json", ".js": "text/javascript"}.get(f.suffix) \
+        ctype = {".webmanifest": "application/manifest+json", ".js": "text/javascript", ".svg": "image/svg+xml"}.get(f.suffix) \
             or mimetypes.guess_type(f.name)[0] or "application/octet-stream"
         start, end = 0, size - 1
         rng = self.headers.get("Range")
