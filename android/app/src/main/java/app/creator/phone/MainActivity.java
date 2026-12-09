@@ -65,6 +65,9 @@ public class MainActivity extends Activity {
     private ProgressBar spinner;
     private LinearLayout buttons;
     private ValueCallback<Uri[]> pendingChooser;
+    private FrameLayout root;
+    private View fullView;                                   // the video while it plays fullscreen
+    private WebChromeClient.CustomViewCallback fullDone;
     private SharedPreferences prefs;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private volatile boolean searching;
@@ -78,7 +81,7 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Color.parseColor("#0A0A0F"));
         prefs = getSharedPreferences("creator", MODE_PRIVATE);
 
-        FrameLayout root = new FrameLayout(this);
+        root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#0A0A0F"));
         web = new WebView(this);
         setUpWeb();
@@ -245,6 +248,24 @@ public class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            // The video player's fullscreen button: WebView hands us the video view and we cover the screen with it.
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback cb) {
+                if (fullView != null) { cb.onCustomViewHidden(); return; }
+                fullView = view;
+                fullDone = cb;
+                view.setBackgroundColor(Color.BLACK);
+                root.addView(view, new FrameLayout.LayoutParams(-1, -1));
+                web.setVisibility(View.GONE);
+                setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
+                getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+            }
+
+            @Override
+            public void onHideCustomView() { leaveFullscreen(); }
+
             @Override
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
                 if (pendingChooser != null) pendingChooser.onReceiveValue(null);
@@ -302,8 +323,21 @@ public class MainActivity extends Activity {
         super.onActivityResult(request, result, data);
     }
 
+    private void leaveFullscreen() {
+        if (fullView == null) return;
+        root.removeView(fullView);
+        fullView = null;
+        web.setVisibility(View.VISIBLE);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+        setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        WebChromeClient.CustomViewCallback cb = fullDone;
+        fullDone = null;
+        if (cb != null) cb.onCustomViewHidden();
+    }
+
     @Override
     public void onBackPressed() {
+        if (fullView != null) { leaveFullscreen(); return; }
         if (status.getVisibility() != View.VISIBLE && web.canGoBack()) web.goBack();
         else super.onBackPressed();
     }

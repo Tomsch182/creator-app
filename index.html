@@ -9,6 +9,13 @@
 <meta name="theme-color" content="#0A0A0F">
 <link rel="apple-touch-icon" href="icon-192.png">
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});</script>
+<script>
+// Only one video plays at a time: starting one pauses every other. 'play' doesn't bubble, so listen in the capture phase.
+document.addEventListener('play', function (e) {
+  if (e.target.tagName !== 'VIDEO') return;
+  document.querySelectorAll('video').forEach(function (v) { if (v !== e.target && !v.paused) v.pause(); });
+}, true);
+</script>
 <style>x-dc{display:none}body{margin:0;background:#0A0A0F}</style>
 <script src="./support.js"></script>
 </head>
