@@ -18,7 +18,7 @@ STEP = 4          # -> 2 samples per second from the first video, each compared 
                   #    nearly line up for a copy to be recognised
 SIDE = 16
 THRESH = 0.35     # GUESS: mean absolute difference of normalised frames; a re-encoded copy is ~0.1, other shots >0.6
-RUN = 3           # steps in a row (1.5 s)
+RUN = 4           # steps in a row (2 s): two recordings from one tripod spot can look alike for a moment
 LOOSE = 0.6       # GUESS: inside a found copy, frames this close to the expected ones still count (fast action)
 BRIDGE = 2.5      # seconds of such looser frames in a row
 
