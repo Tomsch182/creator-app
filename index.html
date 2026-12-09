@@ -294,8 +294,8 @@ background:radial-gradient(1100px 560px at 85% -12%,rgba(124,58,237,.10),transpa
 <div class="drop" onDragover="{{onDragOver}}" onDrop="{{onDrop}}">
 <span class="drop-ico"><span class="ico i-upload"></span></span>
 <strong style="font-size: 19px">Drop one or more videos here</strong>
-<span class="small">MP4 or MOV, with or without talking. Pick several to cut them together. {{stayNote}}</span>
-<label class="btn primary" style="cursor: pointer">Choose videos<input type="file" multiple accept="video/*,.mov,.mp4,.m4v,.mkv" onChange="{{onFile}}" style="display: none"></label>
+<span class="small">MP4 or MOV, with or without talking. Pick several to cut them together. Add photos too and they're worked into the videos. {{stayNote}}</span>
+<label class="btn primary" style="cursor: pointer">Choose videos and photos<input type="file" multiple accept="video/*,image/*,.mov,.mp4,.m4v,.mkv,.jpg,.jpeg,.png,.heic,.webp" onChange="{{onFile}}" style="display: none"></label>
 <div class="sumchips"><sc-for list="{{summaryChips}}" as="c" hint-placeholder-count="4"><span class="sumchip">{{c}}</span></sc-for></div>
 <span class="small">{{pickerSummary}} <a href="#" onClick="{{goCutSettings}}">Change settings</a></span>
 </div>
@@ -803,7 +803,9 @@ class Component extends DCLogic {
     var st = this.state.set, len = SHORT_LEN[st.shortLen] || [20, 60];
     var o = { shorts: Number(st.shorts) || 3, min_seconds: len[0], max_seconds: len[1], captions: st.captions !== false,
       make_shorts: st.make !== 'long', make_longform: st.make !== 'shorts', whisper_model: st.model || 'small',
-      combine: st.combine !== false, music: !!(st.music && this.state.musicName) };
+      combine: st.combine !== false, music: !!(st.music && this.state.musicName),
+      cap_style: st.capStyle || 'bold', cap_pos: st.capPos || 'lower', cap_words: Number(st.capWords) || 3,
+      cap_color: st.capColor || '#FACC15', framing: st.framing || 'face', hook_title: !!st.hook };
     if (st.language && st.language !== 'auto') o.language = st.language;
     return o;
   }
@@ -814,11 +816,14 @@ class Component extends DCLogic {
     var self = this;
     var files = Array.prototype.slice.call(list || []).filter(function (f) { return f && f.size; });
     if (!files.length) return;
-    if (files.length > 30) { this.setState({ upErr: 'Up to 30 videos at once, please.' }); return; }
+    if (files.length > 30) { this.setState({ upErr: 'Up to 30 files at once, please.' }); return; }
+    var isPic = function (f) { return /^image\//.test(f.type || '') || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name || ''); };
+    var pics = files.filter(isPic).length, vids = files.length - pics;
+    if (!vids) { this.setState({ upErr: 'Add at least one video. Photos go into the videos made from it.' }); return; }
     var file = files[0], part = 0, done = 0;
     var total = files.reduce(function (a, f) { return a + f.size; }, 0);
     var opts = this.liveOptions(), PIECE = 8 * 1024 * 1024, tries = 0;
-    this.setState({ uploading: { name: files.length > 1 ? files.length + ' videos' : file.name, size: total }, upPct: 0, upSent: 0, upFinishing: false, upErr: '', jobId: null });
+    this.setState({ uploading: { name: files.length > 1 ? vids + (vids === 1 ? ' video' : ' videos') + (pics ? ' + ' + pics + (pics === 1 ? ' photo' : ' photos') : '') : file.name, size: total }, upPct: 0, upSent: 0, upFinishing: false, upErr: '', jobId: null });
     var lost = function (msg) {
       self.setState({ uploading: null, upErr: msg || (self.state.cloud ? 'Lost the connection to the server. Check your internet and try again.' : 'Lost the connection to the app. Is its black window still open?') });
     };
@@ -1021,14 +1026,14 @@ class Component extends DCLogic {
     if (tab === 'look') return [
       { title: 'Captions', rows: [
         sw('captions', 'Burn captions into shorts', 'Most people watch shorts muted. Clips without talking never get captions.'),
-        st.captions && seg('capStyle', 'Caption style', '', [['bold', 'Bold word-by-word'], ['clean', 'Clean subtitles'], ['minimal', 'Minimal'], ['karaoke', 'Highlight current word']], soon),
-        st.captions && seg('capPos', 'Position', '', [['lower', 'Lower third'], ['middle', 'Middle'], ['top', 'Top']], soon),
-        st.captions && seg('capWords', 'Words per line', '', [[1, '1'], [2, '2'], [3, '3'], [5, '5']], soon),
-        st.captions && Object.assign(seg('capColor', 'Highlight colour', '', [['#FACC15', 'Yellow'], ['#FFFFFF', 'White'], ['#22D3EE', 'Cyan'], ['#4ADE80', 'Green'], ['#F472B6', 'Pink']], soon), { isSeg: false, isSwatch: true })
+        st.captions && seg('capStyle', 'Caption style', '', [['bold', 'Bold word-by-word'], ['clean', 'Clean subtitles'], ['minimal', 'Minimal'], ['karaoke', 'Highlight current word']]),
+        st.captions && seg('capPos', 'Position', '', [['lower', 'Lower third'], ['middle', 'Middle'], ['top', 'Top']]),
+        st.captions && seg('capWords', 'Words per line', '', [[1, '1'], [2, '2'], [3, '3'], [5, '5']]),
+        st.captions && Object.assign(seg('capColor', 'Highlight colour', '', [['#FACC15', 'Yellow'], ['#FFFFFF', 'White'], ['#22D3EE', 'Cyan'], ['#4ADE80', 'Green'], ['#F472B6', 'Pink']]), { isSeg: false, isSwatch: true })
       ].filter(Boolean) },
       { title: 'Framing', rows: [
-        seg('framing', 'Turning wide video into 9:16', 'Follow my face is what the cutter does today.', [['face', 'Follow my face'], ['center', 'Keep centred'], ['fit', 'Fit whole frame (blurred bars)']], soon),
-        sw('hook', 'Hook title on the first 2 seconds', 'Shows the short\'s title as big text at the start.', soon)
+        seg('framing', 'Turning wide video into 9:16', 'Follow my face moves the frame smoothly with you.', [['face', 'Follow my face'], ['center', 'Keep centred'], ['fit', 'Fit whole frame (blurred bars)']]),
+        sw('hook', 'Hook title on the first 2 seconds', 'Shows a few punchy words in big text at the start (when Claude picks the moments).')
       ] }
     ];
     if (tab === 'text') return [

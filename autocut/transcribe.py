@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import subprocess
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -50,6 +52,79 @@ def load_wav(wav: Path):
     return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
 
 
+# ---------- speed: use an NVIDIA graphics card when there is one ----------
+_MODELS: dict = {}
+_GPU: dict = {}
+
+_FILLER_PROMPT = {
+    "de": "Ähm, also, äh, ich hab, ähm, das hier gemacht. Hm, ja.",
+    "en": "Um, so, uh, I did, um, this thing here. Hmm, yeah.",
+    "": "Um, uh, ähm, äh, hmm.",
+}
+
+
+def _cuda_ready() -> bool:
+    """True if faster-whisper can run on an NVIDIA card. On Windows the CUDA libraries come from pip packages
+    (nvidia-cublas-cu12, nvidia-cudnn-cu12), installed by start.bat when it finds an NVIDIA card."""
+    if "cuda" in _GPU:
+        return _GPU["cuda"]
+    ok = False
+    try:
+        import ctranslate2
+        ok = ctranslate2.get_cuda_device_count() > 0
+        if ok and os.name == "nt":
+            import importlib.util
+            for pkg in ("nvidia.cublas", "nvidia.cudnn", "nvidia.cuda_runtime"):
+                try:
+                    spec = importlib.util.find_spec(pkg)
+                except ModuleNotFoundError:
+                    spec = None
+                for loc in (spec.submodule_search_locations if spec else None) or []:
+                    b = Path(loc) / "bin"
+                    if b.is_dir():
+                        os.add_dll_directory(str(b))
+                        os.environ["PATH"] = str(b) + os.pathsep + os.environ.get("PATH", "")
+    except Exception:
+        ok = False
+    _GPU["cuda"] = ok
+    return ok
+
+
+def _model(size: str):
+    from faster_whisper import WhisperModel
+
+    if size in _MODELS:
+        return _MODELS[size]
+    model = None
+    if _GPU.get("ok", True) and _cuda_ready():
+        try:
+            model = WhisperModel(size, device="cuda", compute_type="float16")
+            model._on_gpu = True
+        except Exception as e:
+            print(f"Couldn't use the graphics card for transcription ({e}); using the processor.")
+            model = None
+    if model is None:
+        model = WhisperModel(size, device="cpu", compute_type="int8", cpu_threads=max(os.cpu_count() or 4, 4))
+        model._on_gpu = False
+    _MODELS[size] = model
+    return model
+
+
+def _on_gpu(model) -> bool:
+    return getattr(model, "_on_gpu", False)
+
+
+def _gpu_unproven(model) -> bool:
+    """The first GPU run is consumed eagerly so a missing CUDA library shows up here (and falls back) rather than
+    halfway through the progress loop."""
+    return _on_gpu(model) and not _GPU.get("ok")
+
+
+def device_label() -> str:
+    m = next(iter(_MODELS.values()), None)
+    return "graphics card" if m is not None and _on_gpu(m) else "processor"
+
+
 def transcribe(video: Path, workdir: Path, model_size: str = "small", language: str | None = None,
                on_progress=None) -> list[Segment]:
     """on_progress(fraction) is called as the speech is worked through (0..1)."""
@@ -64,11 +139,25 @@ def transcribe(video: Path, workdir: Path, model_size: str = "small", language: 
         return []
     extract_audio(video, wav)
 
-    from faster_whisper import WhisperModel
-
-    model = WhisperModel(model_size, device="cpu", compute_type="int8")
+    model = _model(model_size)
     # Pass the samples, not the path: faster-whisper's own decoder (PyAV) breaks with av>=19.
-    segs, info = model.transcribe(load_wav(wav), language=language, word_timestamps=True, vad_filter=True)
+    # The prompt nudges Whisper to write down "ähm"/"um" instead of silently dropping them, so the editor can cut them.
+    prompt = _FILLER_PROMPT.get((language or "").lower()[:2], _FILLER_PROMPT[""])
+    try:
+        segs, info = model.transcribe(load_wav(wav), language=language, word_timestamps=True, vad_filter=True,
+                                      initial_prompt=prompt)
+        segs = list(segs) if _gpu_unproven(model) else segs
+    except Exception as e:
+        if not _on_gpu(model):
+            raise
+        print(f"Graphics card transcription failed ({e}); using the processor instead.")
+        _MODELS.clear()
+        _GPU["ok"] = False
+        model = _model(model_size)
+        segs, info = model.transcribe(load_wav(wav), language=language, word_timestamps=True, vad_filter=True,
+                                      initial_prompt=prompt)
+    if _on_gpu(model):
+        _GPU["ok"] = True
     out: list[Segment] = []
     total = getattr(info, "duration", 0) or 0
     for i, s in enumerate(segs):
@@ -77,4 +166,57 @@ def transcribe(video: Path, workdir: Path, model_size: str = "small", language: 
         words = [Word(w.start, w.end, w.word.strip()) for w in (s.words or [])]
         out.append(Segment(i, s.start, s.end, s.text.strip(), words))
     cache.write_text(json.dumps([asdict(s) for s in out], indent=1))
+    return out
+
+
+# ---------- sentences and filler words ----------
+
+FILLERS = {"äh", "ähm", "öhm", "öh", "ehm", "hm", "hmm", "mhm", "um", "uh", "uhm", "umm", "er", "erm", "ah", "eh"}
+
+
+def bare(text: str) -> str:
+    return re.sub(r"[^\w']+", "", text.lower())
+
+
+def is_filler(w: Word) -> bool:
+    return bare(w.text) in FILLERS
+
+
+@dataclass
+class Sentence:
+    id: int
+    start: float
+    end: float
+    words: list[Word]
+    pause_before: float
+
+    @property
+    def text(self) -> str:
+        return " ".join(w.text for w in self.words)
+
+
+def sentences(segments: list[Segment], max_words: int = 30, gap: float = 0.8) -> list[Sentence]:
+    """Words regrouped into sentences: split after . ? ! (and … ), at long pauses, or when one runs on too long.
+    Whisper segments often break mid-sentence, so editing on sentences gives cleaner in and out points."""
+    words = [w for s in segments for w in (s.words or [Word(s.start, s.end, s.text)]) if w.text.strip()]
+    out: list[Sentence] = []
+    cur: list[Word] = []
+    prev_end = 0.0
+
+    def flush():
+        if cur:
+            pause = cur[0].start - prev_end if out or prev_end else cur[0].start
+            out.append(Sentence(len(out), cur[0].start, cur[-1].end, list(cur), max(pause, 0.0)))
+
+    for i, w in enumerate(words):
+        if cur and (w.start - cur[-1].end > gap or len(cur) >= max_words):
+            flush()
+            prev_end = cur[-1].end
+            cur = []
+        cur.append(w)
+        if re.search(r"[.?!…]$", w.text) and not re.fullmatch(r"\d+\.", w.text):
+            flush()
+            prev_end = w.end
+            cur = []
+    flush()
     return out
