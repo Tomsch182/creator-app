@@ -1,8 +1,9 @@
 # Creator App
 
 Upload the footage you filmed today; the app cuts it into vertical shorts and a tightened long-form video, and puts
-them in a review queue. Posting to social platforms is **not connected yet** (each platform has to approve the app
-first), so approving a draft only marks it; use **Download** to post it yourself for now.
+them in a review queue. Approving a draft uploads it to the accounts you connected: YouTube, a Facebook Page,
+Instagram Reels and TikTok (inbox). Each platform needs a one-time developer app first: see
+[SOCIAL_SETUP.md](SOCIAL_SETUP.md).
 
 - **Online preview** (fake data, nothing is processed): https://tomsch182.github.io/creator-app/
 - **Real app**: runs on your own computer, see below. Your videos never leave your computer
@@ -46,7 +47,8 @@ raw.mp4 ──► 1. transcribe (faster-whisper, local, word timestamps)
 
 | File | What it does |
 |---|---|
-| `autocut/server.py` | Local web app: serves `index.html`, takes uploads, runs one video at a time, serves drafts |
+| `autocut/server.py` | Local web app: serves `index.html`, takes uploads, runs one video at a time, serves drafts, posts approved drafts one upload at a time |
+| `autocut/social.py` | Account sign-in (OAuth) and uploads for YouTube, Facebook Pages, Instagram and TikTok; keys and tokens in `social.json` |
 | `autocut/pipeline.py` | One run of steps 1–4, used by the app and the command line |
 | `autocut/transcribe.py`, `highlights.py`, `render.py` | The steps themselves |
 | `index.html`, `support.js` | The app's screens. On GitHub Pages they run as a fake-data preview; served by `server.py` they use real uploads |
@@ -64,7 +66,7 @@ Command line, without the app: `python -m autocut path\to\raw.mp4 -o out` (optio
 | Claude highlight / retake picking | Written, **not yet run** (no API credentials on the test machine); falls back to the simple picker on any error |
 | Vertical crop + captions | Tested on synthetic footage; face-centring falls back to frame centre when no face is found |
 | Long-form silence/retake trimming | Tested on synthetic footage, A/V stays in sync |
-| Posting to TikTok / YouTube / Instagram / Facebook | Not connected (needs each platform's app review) |
+| Posting to YouTube / Facebook Page / Instagram / TikTok inbox | Written and tested against simulated platform answers, **not yet run against the real platforms**. YouTube uploads stay private until Google's audit; TikTok goes to your inbox for a final tap |
 | Connect accounts, scheduling, reposting, teasers | Preview only |
 
 ## Known limits / next steps

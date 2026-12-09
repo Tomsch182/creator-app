@@ -5,3 +5,4 @@ samples/
 .venv/
 library/
 claude_key.txt
+social.json
