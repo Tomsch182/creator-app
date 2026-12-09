@@ -542,7 +542,7 @@ var DRAFTS = [
   { id: 'd5', kind: 'Long-form', dur: '14:20', title: 'How I plan a week of content in one hour', caption: 'My full Friday planning session: the board, the filming list, and what I cut. Chapters below.', tags: '#contentplanning #youtubetips', on: ['youtube', 'facebook'], time: 'Sat 10:00 AM', tbg: '#2B3440', long: true }
 ];
 var TEASER = { id: 't1', kind: 'Teaser', dur: '0:31', title: 'Full video: plan a week of content in one hour', caption: 'The whole Friday planning session is up now.', tags: '#contentplanning', on: ['youtube', 'instagram', 'tiktok'], time: 'Sat 12:00 PM', tbg: '#4A3B6B', teaser: true };
-function fmtSize(b) { return b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB'; }
+function fmtSize(b) { return b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB'; }
 // What each platform gets. Same rules as compose() in autocut/describe.py.
 var LIM = { youtube: [5000, 15], instagram: [2200, 5], facebook: [5000, 10], tiktok: [2200, 8] };
 function tagList(t) {
@@ -804,12 +804,14 @@ class Component extends DCLogic {
     var lost = function (msg) {
       self.setState({ uploading: null, upErr: msg || (self.state.cloud ? 'Lost the connection to the server. Check your internet and try again.' : 'Lost the connection to the app. Is its black window still open?') });
     };
-    var req = function (method, url, headers, body, onDone) {
+    var req = function (method, url, headers, body, onDone, onProgress) {
       var xhr = new XMLHttpRequest();
       xhr.open(method, url);
       Object.keys(headers).forEach(function (k) { xhr.setRequestHeader(k, headers[k]); });
       xhr.onload = function () { var j = {}; try { j = JSON.parse(xhr.responseText); } catch (e) {} onDone(xhr.status, j, xhr); };
       xhr.onerror = function () { onDone(0, {}, xhr); };
+      // Must be attached before send(): browsers only report upload progress to listeners that existed at send time.
+      if (onProgress) xhr.upload.onprogress = onProgress;
       xhr.send(body);
       return xhr;
     };
@@ -830,16 +832,17 @@ class Component extends DCLogic {
         return send(id, 0);
       }
       var end = Math.min(offset + PIECE, file.size);
-      var xhr = req('PUT', 'api/uploads/' + id + '?offset=' + offset + (files.length > 1 ? '&part=' + part : ''), {}, file.slice(offset, end), function (st, j) {
-        if (st === 200) { tries = 0; return send(id, j.size); }
+      var shown = function (sent) {
+        sent = Math.min(sent, total);
+        var pct = Math.min(99, Math.floor(100 * sent / total));
+        if (pct !== self.state.upPct || Math.abs(sent - (self.state.upSent || 0)) > 2e6) self.setState({ upPct: pct, upSent: sent });
+      };
+      req('PUT', 'api/uploads/' + id + '?offset=' + offset + (files.length > 1 ? '&part=' + part : ''), {}, file.slice(offset, end), function (st, j) {
+        if (st === 200) { tries = 0; shown(done + j.size); return send(id, j.size); }
         if (st === 409 && typeof j.size === 'number') return send(id, j.size);
         if (tries++ < 6) return setTimeout(function () { send(id, typeof j.size === 'number' ? j.size : offset); }, 2000 * tries);
         lost(j.error);
-      });
-      xhr.upload.onprogress = function (e) {
-        var sent = Math.min(done + offset + e.loaded, total), pct = Math.min(99, Math.floor(100 * sent / total));
-        if (pct !== self.state.upPct || sent - (self.state.upSent || 0) > 2e6) self.setState({ upPct: pct, upSent: sent });
-      };
+      }, function (e) { shown(done + offset + e.loaded); });
     };
     var head = {
       'X-Filename': encodeURIComponent(file.name),
