@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import re
 import subprocess
 from dataclasses import asdict, dataclass
@@ -92,6 +93,10 @@ def _cuda_ready() -> bool:
 
 # Windows can't make the symlinks huggingface_hub likes; it copies instead, which is fine. Don't warn about it.
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+# The newer "xet" transfer has been seen to hang for good on a home connection (behind a VPN); the plain download
+# is fine for files this size.
+os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+STALL_SECONDS = 90
 
 MODEL_MB = {"tiny": 75, "base": 145, "small": 484, "medium": 1530, "large-v2": 3090, "large-v3": 3090,
             "large": 3090, "distil-large-v3": 1510, "turbo": 1620, "large-v3-turbo": 1620}
@@ -106,8 +111,6 @@ def model_path(size: str, on_download=None) -> str:
         return download_model(size, local_files_only=True)
     except Exception:
         pass
-    if on_download is None:
-        return download_model(size)
     import threading
 
     from huggingface_hub import constants
@@ -116,28 +119,49 @@ def model_path(size: str, on_download=None) -> str:
     repo = REPOS.get(size, size)
     folder = Path(constants.HF_HUB_CACHE) / ("models--" + repo.replace("/", "--"))
     expect = MODEL_MB.get(size, 500) * 1024 * 1024
-    stop = threading.Event()
+    result: dict = {}
 
-    def watch():
-        while not stop.wait(1.0):
-            try:
-                got = sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
-            except OSError:
-                continue
-            try:
-                on_download(min(got / expect, 0.99))
-            except Exception:
-                pass
+    def fetch():
+        try:
+            result["path"] = download_model(size)
+        except Exception as e:
+            result["error"] = e
 
-    t = threading.Thread(target=watch, daemon=True)
+    t = threading.Thread(target=fetch, daemon=True)
     t.start()
-    try:
-        on_download(0.0)
-        return download_model(size)
-    finally:
-        stop.set()
-        t.join(2)
-        on_download(1.0)
+    last, last_change = -1, time.time()
+    report = on_download or (lambda f: None)
+    report(0.0)
+    while t.is_alive():
+        t.join(1.0)
+        try:
+            got = sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
+        except OSError:
+            got = last
+        if got != last:
+            last, last_change = got, time.time()
+        try:
+            report(min(max(got, 0) / expect, 0.99))
+        except Exception:
+            pass
+        if time.time() - last_change > STALL_SECONDS:
+            break   # the download is stuck; leave it running in the background and fall back below
+    if "path" in result:
+        report(1.0)
+        return result["path"]
+    # Stuck or failed: use a smaller model that is already on this computer rather than wait forever.
+    for other in ("small", "base", "medium", "tiny", "large-v3"):
+        if other == size:
+            continue
+        try:
+            path = download_model(other, local_files_only=True)
+        except Exception:
+            continue
+        print(f"Couldn't download the {size} speech model ({result.get('error') or 'no data for 90 s'}); "
+              f"using {other}, which is already on this computer.")
+        return path
+    raise RuntimeError(f"Couldn't download the speech model ({size}). Check the internet connection (a VPN can "
+                       "block it) and try again.")
 
 
 def _model(size: str, on_download=None):
