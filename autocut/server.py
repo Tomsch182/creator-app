@@ -529,6 +529,15 @@ background:linear-gradient(135deg,#7C3AED,#DB2777);color:#fff}.err{color:#FCA5A5
 required autofocus aria-label="Pairing code"><br><br><button style="width:100%%">Pair</button></form></main></body></html>"""
 
 
+def build_id() -> str:
+    """Changes whenever the app page on this computer is updated, so open phones and browsers reload themselves."""
+    try:
+        st = (ROOT / "index.html").stat()
+        return f"{st.st_mtime_ns:x}-{st.st_size:x}"
+    except OSError:
+        return ""
+
+
 def load_settings() -> dict | None:
     """The Settings screen's choices, or None before they were first saved."""
     try:
@@ -658,7 +667,7 @@ class Handler(BaseHTTPRequestHandler):
                                       "lan": [f"{ip}:{self.server.server_address[1]}" for ip in lan_addresses()] if lan else [],
                                       "claude_key": bool(os.environ.get("ANTHROPIC_API_KEY")),
                                       "multi": MAX_FILES, "music": music_file().name if music_file() else "",
-                                      "voice": load_voice()})
+                                      "voice": load_voice(), "build": build_id()})
             if path == "/api/jobs":
                 return self.send_json({"jobs": all_jobs()})
             if path == "/api/settings":
