@@ -287,7 +287,9 @@ def drop_repeats(sources: list[Source]) -> dict:
                   f"{sum(b - a for a, b, _, _ in found):.1f} s shared")
             if found:
                 m[(i, j)] = found
-                m[(j, i)] = [(c, d, a, b) for a, b, c, d in found]
+                # Seen from the other video too, sample by sample (a compilation may trim or reorder the copy, so
+                # turning the first list around would miss parts).
+                m[(j, i)] = dedup.matches(prints[j], prints[i]) or [(c, d, a, b) for a, b, c, d in found]
     if not m:
         return m
     # Shorts: best first; one that mostly shows the same footage as a better one goes.
@@ -347,6 +349,7 @@ def reel_bites(sources: list[Source], max_total: float,
     """A few seconds from each video for the highlight reel (in running order): for talking videos the opening
     sentences of their best moment (whole sentences, 3-8 s), for the others their liveliest stretch."""
     per = min(6.0, max(2.5, max_total / max(len(sources), 1)))
+    per_silent = min(4.0, per)   # GUESS: action bites work shorter; a static stretch in a reel drags fast
     bites = []
     total = 0.0
     for s in sorted(sources, key=lambda s: s.order):
@@ -372,7 +375,10 @@ def reel_bites(sources: list[Source], max_total: float,
             take = []
             i = sources.index(s)
             for a, b in s.best:
-                t = [(a, min(b, a + max(per, 2.5)))]
+                t = see.trim_dead([(a, b)], s.activity, max_trim=2.0)
+                t = [(t[0][0], min(t[0][1], t[0][0] + per_silent))] if t else []
+                if not t:
+                    continue
                 if not any((i, sources.index(o)) in (repeats or {}) and
                            dedup.shared(t, sp, repeats[(i, sources.index(o))]) > 0.5 for o, sp in bites):
                     take = t

@@ -57,7 +57,10 @@ def matches(a: np.ndarray, b: np.ndarray) -> list[tuple[float, float, float, flo
         off = best[i] - i
         while j + 1 < len(a) and ok[j + 1] and abs((best[j + 1] - (j + 1)) - off) <= 1:
             j += 1
-        if j - i + 1 >= RUN:
+        # A copy changes over the run; a static shot of an empty place matches any other recording from the same
+        # spot, so a run whose frames hardly change isn't evidence of a copy.
+        moving = np.abs(a[i:j + 1] - a[i]).mean(axis=1).max() > 0.2
+        if j - i + 1 >= RUN and moving:
             out.append((i / RATE, (j + 1) / RATE, best[i] / RATE, (best[j] + 1) / RATE))
         i = j + 1
     return out

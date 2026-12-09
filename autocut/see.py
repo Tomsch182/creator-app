@@ -176,7 +176,7 @@ Tasks:
 1. what_it_shows: one or two sentences on what happens in the video, in order.
 
 2. Short-form clips (TikTok, Reels, Shorts). Propose up to {k} candidates; the best {n} will be used. Each is one or more spans (start/end in seconds, in playing order, normally in time order) that together run {min_s}-{max_s} seconds{short_note}.
-   - Open on the strongest visual moment or one that makes people stay: a rider flying past close to the camera, a crash, a jump, a reaction, a reveal. Never open on an empty frame, a pan across nothing, people standing around, or the camera being set up.
+   - The very first frame of the first span must already show the action (the rider in frame and close, the crowd mid-cheer): never a second or two of waiting for it to arrive. Open on the strongest visual moment or one that makes people stay: a rider flying past close to the camera, a crash, a jump, a reaction, a reveal. Never open on an empty frame, a pan across nothing, people standing around, or the camera being set up.
    - End on a payoff: the pass, the landing, the finish, the reaction, the laugh. Don't stop mid-action.
    - Use several spans to cut out every dead stretch inside a moment, even short ones of 1-2 s: an empty track between two riders, waiting, someone's back blocking the lens, the camera pointing at the ground. A span starts as the subject enters or the action starts and ends as it leaves or finishes. Each span at least 1.5 s; never cut in the middle of a movement.
    - The last span must end on the payoff itself, not after it: end as the rider leaves the frame or the reaction peaks. Never let a clip trail off onto an empty frame, a random face or a pan across tables.
@@ -216,6 +216,34 @@ def _spans(items, duration: float, cuts: list[float]) -> list[tuple[float, float
             continue
         if any(not (b <= x or a >= y) for x, y in out):
             continue
+        out.append((round(a, 2), round(b, 2)))
+    return out
+
+
+def trim_dead(spans: list[tuple[float, float]], act, max_trim: float = 3.0, min_span: float = 1.5,
+              level: float = 0.3) -> list[tuple[float, float]]:
+    """Shave calm frames (an empty corner before the rider arrives, after they leave) off the start of the first span
+    and the end of the last one, up to max_trim seconds each; inner cut points by up to a second. Motion is ranked
+    within the video, so "calm" means calm for this footage. GUESS: level 0.3."""
+    if act is None or not len(getattr(act, "motion", [])) or not spans:
+        return spans
+    from .visual import FPS
+    mo = act.motion
+    n = len(mo)
+
+    def calm(t: float) -> bool:
+        k = int(t * FPS)
+        return 0 <= k < n and mo[k] < level
+
+    out = []
+    for idx, (a, b) in enumerate(spans):
+        lim_a = max_trim if idx == 0 else 1.0
+        lim_b = max_trim if idx == len(spans) - 1 else 1.0
+        a0, b0 = a, b
+        while a < a0 + lim_a and b - a > min_span and calm(a):
+            a += 1 / FPS
+        while b > b0 - lim_b and b - a > min_span and calm(b - 1 / FPS):
+            b -= 1 / FPS
         out.append((round(a, 2), round(b, 2)))
     return out
 
@@ -287,7 +315,7 @@ def plan_silent(video: Path, name: str, width: int, height: int, duration: float
     cuts = list(getattr(act, "cuts", []) or [])
     clips: list[Clip] = []
     for c in data["candidates"]:
-        spans = fit_spans(_spans(c["spans"], duration, cuts), max_s)
+        spans = fit_spans(trim_dead(_spans(c["spans"], duration, cuts), act), max_s)
         if not spans:
             continue
         secs = sum(b - a for a, b in spans)
