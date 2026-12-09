@@ -352,10 +352,14 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
     done = [0.0] * jobs
     plock = threading.Lock()
 
-    def bump(k: int, f: float, what: str) -> None:
+    def bump(k: int, f: float, what: str | None = None) -> None:
+        # Shorts are cut in parallel, so one steady label for all of them rather than labels flipping between shorts.
         with plock:
             done[k] = f
-            progress(3, what, sum(done) / jobs)
+            finished = sum(1 for i, x in enumerate(done[:len(picks)]) if x >= 1.0)
+            label = what or (f"Cutting {len(picks)} shorts at once ({finished} done)" if len(picks) > 1 and workers() > 1
+                             else f"Cutting short {min(finished + 1, len(picks))} of {len(picks)}")
+            progress(3, label, sum(done) / jobs)
 
     progress(3, "Cutting shorts and reframing to 9:16", 0.0)
 
@@ -380,12 +384,12 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
             words = edit_words([w for s in src.segments for w in s.words], spans) if opts.captions and src.speech else []
             write_captions(words, None, ass, style=style, hook=hook, size=vert)
         cut = _cutaways(clip.photos, spans, photos, src.work, vert, cover=True)
-        with reporting(lambda f: bump(i - 1, f, f"Cutting short {i} of {len(picks)}"), clip.seconds):
+        with reporting(lambda f: bump(i - 1, f), clip.seconds):
             render_edit(src.video, spans, dest, vert, framing=framing, zooms=zooms, track=track, ass=ass,
                         cutaways=cut, workdir=src.work)
         if music and not src.speech:
             _with_music(dest, music)
-        bump(i - 1, 1.0, f"Cutting short {i} of {len(picks)}")
+        bump(i - 1, 1.0)
         return {
             "id": f"s{i}", "kind": "Short", "file": fname, "seconds": round(clip.seconds, 1),
             "start": round(clip.start, 2), "end": round(clip.end, 2), "source": src.name,

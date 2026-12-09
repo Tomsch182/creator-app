@@ -285,11 +285,12 @@ def plan_with_claude(sents: list[Sentence], n: int, min_s: float, max_s: float, 
         cold = c["cold_open_sentence"] if a < c["cold_open_sentence"] <= b else None
         score = (0.35 * c["hook_score"] + 0.25 * c["payoff_score"] + 0.25 * c["standalone_score"]
                  + 0.15 * c["energy_score"])
-        clip = clip_from_sentences(sents, a, b, drop, cold, duration, c["title"], sents[a].text, c["reason"],
-                                   score, c["on_screen_hook"])
+        clip = clip_from_sentences(sents, a, b, drop, cold, duration, c["title"],
+                                   sents[cold if cold is not None else a].text, c["reason"], score, c["on_screen_hook"])
         if clip is None:
             continue
-        clip = fit_length(clip, sents, a, b, drop, cold, min_s, max_s, duration)
+        clip = fit_length(clip, sents, a, b, drop, cold, min_s, max_s, duration,
+                          [(x.start, x.end) for x in shorts])
         if clip is None:
             continue
         clip.photos = [(t, p) for t, p in photo_cues(c["photos"]) if clip.start <= t <= clip.end]
@@ -301,8 +302,26 @@ def plan_with_claude(sents: list[Sentence], n: int, min_s: float, max_s: float, 
 
 
 def fit_length(clip: Clip, sents: list[Sentence], a: int, b: int, drop: set[int], cold: int | None,
-               min_s: float, max_s: float, duration: float) -> Clip | None:
-    """If Claude overshot the length, drop whole sentences from the end (keeping the ending on a sentence)."""
+               min_s: float, max_s: float, duration: float, taken: list[tuple[float, float]] | None = None) -> Clip | None:
+    """Make the clip fit the creator's length range after the jump cuts: too long, drop whole sentences from the end;
+    too short, take in the next sentences (or, failing that, the ones before) while they fit."""
+    def rebuild(a2, b2):
+        return clip_from_sentences(sents, a2, b2, drop, cold if cold is not None and a2 < cold <= b2 else None,
+                                   duration, clip.title, clip.hook, clip.reason, clip.score, clip.overlay)
+
+    def free(c: Clip) -> bool:
+        return all(c.end <= x or c.start >= y for x, y in (taken or []))
+
+    while clip.seconds < min_s and b + 1 < len(sents):
+        c2 = rebuild(a, b + 1)
+        if c2 is None or c2.seconds > max_s or not free(c2):
+            break
+        clip, b = c2, b + 1
+    while clip.seconds < min_s and a > 0 and cold is None:
+        c2 = rebuild(a - 1, b)
+        if c2 is None or c2.seconds > max_s or not free(c2):
+            break
+        clip, a = c2, a - 1
     while clip.seconds > max_s * 1.05 and b > a:
         b -= 1
         while b in drop and b > a:
