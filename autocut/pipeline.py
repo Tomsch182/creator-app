@@ -325,7 +325,9 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
         label = _label("Transcribing", i, total)
         progress(1, label, (i - 1) / total)
         segs = transcribe(video, work, opts.whisper_model, opts.language,
-                          on_progress=lambda f, i=i, label=label: progress(1, label, (i - 1 + f) / total))
+                          on_progress=lambda f, i=i, label=label: progress(1, label, (i - 1 + f) / total),
+                          on_download=lambda f: progress(1, f"Downloading the speech model ({opts.whisper_model}, "
+                                                            "one time only)", f))
         sources.append(Source(video, name, duration, w, h, work, segs, order=order))
 
     n = opts.shorts if opts.make_shorts else 0
