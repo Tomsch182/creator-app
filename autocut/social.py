@@ -20,6 +20,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from .describe import compose
+
 ROOT = Path(__file__).resolve().parent.parent
 STORE = ROOT / "social.json"
 GRAPH = "v26.0"
@@ -330,19 +332,24 @@ def _youtube_token() -> str:
 
 # ---------- publishing ----------
 
-def publish(platform: str, video: Path, title: str, caption: str, short: bool, seconds: float) -> dict:
-    """Upload one video. Returns {"url": ..., "note": ...}. Raises SocialError with a readable message."""
+def publish(platform: str, video: Path, title: str, caption: str, short: bool, seconds: float,
+            description: str = "", hashtags: str = "") -> dict:
+    """Upload one video. Returns {"url": ..., "note": ...}. Raises SocialError with a readable message.
+    The text each platform gets (title, caption/description and hashtags within its limits) comes from compose()."""
     if not video.is_file():
         raise SocialError("The video file is missing from the library folder.")
+    if platform not in PLATFORMS:
+        raise SocialError(f"Posting to {platform} is not supported yet.")
+    c = compose(platform, title, caption, description, hashtags, short)
     if platform == "youtube":
-        return _publish_youtube(video, title, caption, short)
+        return _publish_youtube(video, c["title"], c["text"], short)
     if platform == "facebook":
-        return _publish_facebook(video, title, caption, short, seconds)
+        return _publish_facebook(video, c["title"], c["text"], short, seconds)
     if platform == "instagram":
-        return _publish_instagram(video, title, caption, seconds)
-    if platform == "tiktok":
-        return _publish_tiktok(video)
-    raise SocialError(f"Posting to {platform} is not supported yet.")
+        return _publish_instagram(video, c["title"], c["text"], seconds)
+    res = _publish_tiktok(video)
+    res["caption"] = c["text"]          # TikTok's inbox upload can't carry text; the app shows it to copy
+    return res
 
 
 def _clean_title(title: str) -> str:
@@ -353,8 +360,7 @@ def _clean_title(title: str) -> str:
 def _publish_youtube(video: Path, title: str, caption: str, short: bool) -> dict:
     token = _youtube_token()
     privacy = (_get("prefs").get("youtube_privacy") or "public")
-    desc = (caption or "").replace("<", "").replace(">", "")
-    meta = {"snippet": {"title": _clean_title(title), "description": desc[:5000], "categoryId": "22"},
+    meta = {"snippet": {"title": _clean_title(title), "description": caption, "categoryId": "22"},
             "status": {"privacyStatus": privacy, "selfDeclaredMadeForKids": False}}
     size = video.stat().st_size
     _, hdrs = _req("POST", "https://www.googleapis.com/upload/youtube/v3/videos",
@@ -393,10 +399,9 @@ def _publish_facebook(video: Path, title: str, caption: str, short: bool, second
             _req("POST", f"https://rupload.facebook.com/video-upload/{GRAPH}/{vid}", body=fh, length=size,
                  headers={"Authorization": f"OAuth {ptok}", "offset": "0", "file_size": str(size),
                           "Content-Type": "application/octet-stream"}, timeout=1800)
-        desc = (title.strip() + "\n\n" + text).strip() if title and title.strip() not in text else text
         _req("POST", f"{g}/{page}/video_reels", form={
             "access_token": ptok, "video_id": vid, "upload_phase": "finish", "video_state": "PUBLISHED",
-            "description": desc})
+            "description": text})
         return {"url": f"https://www.facebook.com/reel/{vid}", "note": "", "id": vid}
     # Long-form (or a short outside the Reels 3-90 s window): normal Page video via an upload session.
     keys, utok = _get("meta"), acct.get("user_token", "")
@@ -501,7 +506,8 @@ def _publish_tiktok(video: Path) -> dict:
         if time.time() > deadline:
             raise SocialError("TikTok took longer than 10 minutes to take the video.")
         time.sleep(_SLEEP)
-    return {"url": "", "note": "Sent to your TikTok inbox. Open TikTok, tap the notification and post it from there.",
+    return {"url": "", "note": "Sent to your TikTok inbox. Open TikTok, tap the notification, paste the caption below "
+                    "and post it from there.",
             "id": pid}
 
 
