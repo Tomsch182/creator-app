@@ -1085,7 +1085,7 @@ class Component extends DCLogic {
     ];
     if (tab === 'post') return [
       { title: 'Approval', rows: [{ isModes: true, label: 'Approval mode', desc: 'Everyone starts in Review everything. The other modes unlock after two weeks.' }] },
-      { title: 'Where posts go', desc: 'Approving a draft posts it to these, if the account is connected.', rows: [
+      { title: 'Where posts go', desc: 'Approving a draft posts it to these (at their next slot if you use a schedule), if the account is connected.', rows: [
         multi('shortsTo', 'Shorts go to', '', [['youtube', 'YouTube Shorts'], ['instagram', 'Instagram Reels'], ['facebook', 'Facebook Reels'], ['tiktok', 'TikTok']]),
         multi('longTo', 'Long-form goes to', '', [['youtube', 'YouTube'], ['facebook', 'Facebook Page']]),
         { isSeg: true, label: 'Who can see new YouTube uploads', desc: s.live ? '' : 'Saved with your YouTube connection.', liveOnly: !s.live, opts: [['public', 'Everyone'], ['unlisted', 'Anyone with the link'], ['private', 'Only me']].map(function (o) {
@@ -1259,7 +1259,7 @@ class Component extends DCLogic {
         approveLabel: d.live ? (remaining.length ? (willSchedule ? 'Approve and schedule for ' : 'Approve and post to ') + remaining.map(nameOf).join(', ') : 'Approve (no accounts connected)') : hasTT ? (blocked ? 'Pick TikTok audience first' : 'Approve, incl. TikTok') : 'Approve',
         postNotes: postNotes,
         canRepost: d.live && dst.status === 'approved' && remaining.length > 0,
-        repostLabel: 'Post to ' + remaining.map(nameOf).join(', '),
+        repostLabel: (willSchedule ? 'Schedule for ' : 'Post to ') + remaining.map(nameOf).join(', '),
         repost: function () { self.publish(d.jobId, d.draftId, remaining); },
         canPostNow: d.live && dst.status === 'approved' && waitingSlot.length > 0,
         postNowLabel: 'Post now to ' + waitingSlot.map(nameOf).join(', '),
