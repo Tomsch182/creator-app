@@ -249,9 +249,12 @@ public class MainActivity extends Activity {
                 pendingChooser = cb;
                 Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
                 pick.addCategory(Intent.CATEGORY_OPENABLE);
-                pick.setType("video/*");
+                String accept = java.util.Arrays.toString(params.getAcceptTypes());
+                pick.setType(accept.contains("audio") ? "audio/*" : "video/*");  // Settings asks for a music track
+                boolean many = params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE;
+                if (many) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 try {
-                    startActivityForResult(Intent.createChooser(pick, "Choose a video"), PICK_VIDEO);
+                    startActivityForResult(Intent.createChooser(pick, many ? "Choose videos" : "Choose a video"), PICK_VIDEO);
                 } catch (Exception e) {
                     pendingChooser = null;
                     return false;
@@ -281,7 +284,16 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         if (request == PICK_VIDEO && pendingChooser != null) {
-            pendingChooser.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+            Uri[] picked = null;
+            if (result == RESULT_OK && data != null && data.getClipData() != null) {
+                // Several videos picked: parseResult only reads the first one.
+                android.content.ClipData clips = data.getClipData();
+                picked = new Uri[clips.getItemCount()];
+                for (int i = 0; i < picked.length; i++) picked[i] = clips.getItemAt(i).getUri();
+            } else {
+                picked = WebChromeClient.FileChooserParams.parseResult(result, data);
+            }
+            pendingChooser.onReceiveValue(picked);
             pendingChooser = null;
             return;
         }

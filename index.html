@@ -160,9 +160,9 @@ main h1{font-size:26px !important}
 <sc-if value="{{upIdleLive}}" hint-placeholder-val="{{false}}">
 <div onDragover="{{onDragOver}}" onDrop="{{onDrop}}" style="border: 2px dashed #A1A1AA; border-radius: 16px; background: #fff; padding: 48px 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center">
 <svg aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#2448C9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"></path><path d="M7 9l5-5 5 5"></path><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"></path></svg>
-<strong style="font-size: 18px">Drop a video here</strong>
-<span style="font-size: 14px; color: #52525B">MP4 or MOV with you talking. {{stayNote}}</span>
-<label class="btn primary" style="display: inline-flex; align-items: center; cursor: pointer">Choose a video<input type="file" accept="video/*,.mov,.mp4,.m4v,.mkv" onChange="{{onFile}}" style="display: none"></label>
+<strong style="font-size: 18px">Drop one or more videos here</strong>
+<span style="font-size: 14px; color: #52525B">MP4 or MOV, with or without talking. Pick several to cut them together. {{stayNote}}</span>
+<label class="btn primary" style="display: inline-flex; align-items: center; cursor: pointer">Choose videos<input type="file" multiple accept="video/*,.mov,.mp4,.m4v,.mkv" onChange="{{onFile}}" style="display: none"></label>
 <span style="font-size: 13px; color: #52525B">{{settingsSummary}} <a href="#" onClick="{{goQuestions}}">Change in Questions</a></span>
 <span style="font-size: 13px; color: #52525B">{{pickerSummary}}</span>
 </div>
@@ -289,6 +289,14 @@ main h1{font-size:26px !important}
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500">Claude API key (from platform.claude.com, starts with sk-ant-)<input type="password" autocomplete="off" value="{{keyDraft}}" onChange="{{onKey}}" placeholder="sk-ant-..."></label>
 <div style="display: flex; flex-wrap: wrap; gap: 8px"><button class="btn primary" onClick="{{saveKey}}" disabled="{{!keyDraft}}">Save key</button><sc-if value="{{hasKey}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{clearKey}}">Remove key</button></sc-if></div>
 <p style="margin: 0; font-size: 13px; color: #52525B">{{keyNote}}</p>
+</section>
+<section class="card" style="display: flex; flex-direction: column; gap: 14px">
+<div><h2 style="margin: 0; font-size: 20px">Several videos and videos without talking</h2>
+<p style="margin: 2px 0 0; font-size: 14px; color: #52525B">Videos with little or no talking are cut by what happens on screen: movement, scene changes and how lively the sound is. They get no captions. When you upload several videos at once, the long-form edit joins them all, in the order you picked them.</p></div>
+<div style="display: flex; gap: 14px; align-items: center; justify-content: space-between"><div><strong>Highlight reel</strong><p style="margin: 2px 0 0; font-size: 13px; color: #52525B">With several videos, also make one short with a few seconds from each.</p></div><button onClick="{{toggleReel}}" aria-pressed="{{reelOn}}" aria-label="Highlight reel" style="flex: none; width: 52px; height: 32px; border-radius: 16px; border: 0; padding: 3px; display: flex; background: {{reelTrack}}; justify-content: {{reelAlign}}"><span style="width: 26px; height: 26px; border-radius: 50%; background: #fff"></span></button></div>
+<div style="display: flex; gap: 14px; align-items: center; justify-content: space-between; border-top: 1px solid #E4E4E7; padding-top: 12px"><div><strong>Music under clips without talking</strong><p style="margin: 2px 0 0; font-size: 13px; color: #52525B">Replaces their own sound with your music track. Use music you have the rights to; platforms mute or block songs that aren't cleared.</p></div><button onClick="{{toggleMusic}}" aria-pressed="{{musicOn}}" aria-label="Music under clips without talking" style="flex: none; width: 52px; height: 32px; border-radius: 16px; border: 0; padding: 3px; display: flex; background: {{musicTrack}}; justify-content: {{musicAlign}}"><span style="width: 26px; height: 26px; border-radius: 50%; background: #fff"></span></button></div>
+<p style="margin: 0; font-size: 14px; font-weight: 600; color: {{musicFg}}">{{musicStatus}}</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><label class="btn" style="display: inline-flex; align-items: center; cursor: pointer">{{musicPick}}<input type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" onChange="{{onMusic}}" style="display: none"></label><sc-if value="{{musicName}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{clearMusic}}">Remove track</button></sc-if></div>
 </section>
 <section class="card" style="display: flex; flex-direction: column; gap: 14px">
 <div><h2 style="margin: 0; font-size: 20px">Social accounts: developer keys</h2>
@@ -476,7 +484,9 @@ class Component extends DCLogic {
       if (!h || !h.ok) return;
       var saved = null;
       try { saved = JSON.parse(localStorage.getItem('creatorapp.answers') || 'null'); } catch (e) {}
-      var patch = { live: true, cloud: !!h.cloud, hasKey: h.claude_key, pairCode: h.pair_code || '', lanAddr: (h.lan || []).join(', '), screen: 'upload' };
+      var prefs = {};
+      try { prefs = JSON.parse(localStorage.getItem('creatorapp.cutprefs') || '{}') || {}; } catch (e) {}
+      var patch = { live: true, cloud: !!h.cloud, hasKey: h.claude_key, musicName: h.music || '', musicOn: !!prefs.music, reelOn: prefs.reel !== false, pairCode: h.pair_code || '', lanAddr: (h.lan || []).join(', '), screen: 'upload' };
       if (saved) patch.ans = saved;
       var q = new URLSearchParams(location.search);
       if (q.get('connected') || q.get('social_error')) {
@@ -531,6 +541,8 @@ class Component extends DCLogic {
     var len = { 'Under 30 s': [12, 30], '30 to 60 s': [30, 60], '60 to 90 s': [60, 90] }[one('q8')];
     if (len) { o.min_seconds = len[0]; o.max_seconds = len[1]; }
     if (one('q10') === 'No captions') o.captions = false;
+    o.combine = this.state.reelOn !== false;
+    o.music = !!(this.state.musicOn && this.state.musicName);
     if (one('q6') === 'Shorts only') o.make_longform = false;
     if (one('q6') === 'Long-form only') o.make_shorts = false;
     var langs = (a.q5 || []).filter(function (l) { return l !== 'Other'; });
@@ -538,13 +550,18 @@ class Component extends DCLogic {
     if (langs.length === 1 && (a.q5 || []).length === 1) o.language = codes[langs[0]];
     return o;
   }
-  uploadFile(file) {
-    // Sends the video in 8 MB pieces, so a phone on shaky Wi-Fi or mobile data can retry a piece instead of
-    // starting over, and no single request runs long enough to time out.
+  uploadFile(file) { if (file) this.uploadFiles([file]); }
+  uploadFiles(list) {
+    // Sends each video in 8 MB pieces, so a phone on shaky Wi-Fi or mobile data can retry a piece instead of
+    // starting over, and no single request runs long enough to time out. Several videos go into one job.
     var self = this;
-    if (!file) return;
+    var files = Array.prototype.slice.call(list || []).filter(function (f) { return f && f.size; });
+    if (!files.length) return;
+    if (files.length > 30) { this.setState({ upErr: 'Up to 30 videos at once, please.' }); return; }
+    var file = files[0], part = 0, done = 0;
+    var total = files.reduce(function (a, f) { return a + f.size; }, 0);
     var opts = this.liveOptions(), PIECE = 8 * 1024 * 1024, tries = 0;
-    this.setState({ uploading: { name: file.name, size: file.size }, upPct: 0, upErr: '', jobId: null });
+    this.setState({ uploading: { name: files.length > 1 ? files.length + ' videos' : file.name, size: total }, upPct: 0, upErr: '', jobId: null });
     var lost = function (msg) {
       self.setState({ uploading: null, upErr: msg || (self.state.cloud ? 'Lost the connection to the server. Check your internet and try again.' : 'Lost the connection to the app. Is its black window still open?') });
     };
@@ -567,25 +584,32 @@ class Component extends DCLogic {
       });
     };
     var send = function (id, offset) {
-      if (offset >= file.size) { tries = 0; return finish(id); }
+      if (offset >= file.size) {
+        tries = 0;
+        if (part + 1 >= files.length) return finish(id);
+        done += file.size; part += 1; file = files[part];
+        return send(id, 0);
+      }
       var end = Math.min(offset + PIECE, file.size);
-      var xhr = req('PUT', 'api/uploads/' + id + '?offset=' + offset, {}, file.slice(offset, end), function (st, j) {
+      var xhr = req('PUT', 'api/uploads/' + id + '?offset=' + offset + (files.length > 1 ? '&part=' + part : ''), {}, file.slice(offset, end), function (st, j) {
         if (st === 200) { tries = 0; return send(id, j.size); }
         if (st === 409 && typeof j.size === 'number') return send(id, j.size);
         if (tries++ < 6) return setTimeout(function () { send(id, typeof j.size === 'number' ? j.size : offset); }, 2000 * tries);
         lost(j.error);
       });
       xhr.upload.onprogress = function (e) {
-        var pct = Math.floor(100 * (offset + e.loaded) / file.size);
+        var pct = Math.floor(100 * (done + offset + e.loaded) / total);
         if (pct !== self.state.upPct) self.setState({ upPct: Math.min(pct, 99) });
       };
     };
-    req('POST', 'api/uploads', {
+    var head = {
       'X-Filename': encodeURIComponent(file.name),
       'X-Options': encodeURIComponent(JSON.stringify(opts)),
       'X-Size': String(file.size)
-    }, null, function (st, j) {
-      if (st === 404) return self.uploadWhole(file, opts);  // older app on the computer
+    };
+    if (files.length > 1) head['X-Files'] = encodeURIComponent(JSON.stringify(files.map(function (f) { return { name: f.name, size: f.size }; })));
+    req('POST', 'api/uploads', head, null, function (st, j) {
+      if (st === 404 && files.length === 1) return self.uploadWhole(file, opts);  // older app on the computer
       if (st >= 300 || st === 0) return lost(j.error);
       send(j.id, 0);
     });
@@ -659,6 +683,20 @@ class Component extends DCLogic {
       return self.refreshJobs(false);
     }).then(function () { self.watchPosts(); }).catch(function (e) { self.setState({ socialNotice: 'Posting failed to start: ' + e.message, socialErr: true }); });
   }
+  setCutPref(patch) {
+    this.setState(patch);
+    var s = Object.assign({}, this.state, patch);
+    try { localStorage.setItem('creatorapp.cutprefs', JSON.stringify({ music: !!s.musicOn, reel: s.reelOn !== false })); } catch (e) {}
+  }
+  uploadMusic(file) {
+    var self = this;
+    if (!file) return;
+    this.setState({ musicBusy: true, musicErr: '' });
+    fetch('api/music', { method: 'PUT', headers: { 'X-Filename': encodeURIComponent(file.name) }, body: file })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || r.statusText); return j; }); })
+      .then(function (j) { self.setState({ musicBusy: false, musicName: j.music }); self.setCutPref({ musicOn: true }); })
+      .catch(function (e) { self.setState({ musicBusy: false, musicErr: e.message }); });
+  }
   saveKey(key) {
     var self = this;
     this.api('POST', 'api/key', { key: key }).then(function (r) { self.setState({ hasKey: r.claude_key, keyDraft: '' }); });
@@ -693,8 +731,8 @@ class Component extends DCLogic {
             dur: Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'), title: dr.title, caption: dr.caption,
             tags: '', on: isLong ? ['youtube', 'facebook'] : ['youtube', 'instagram', 'tiktok', 'facebook'],
             time: 'once accounts are connected',
-            from: 'From ' + j.name + ' · ' + when + (j.plan_source === 'heuristic' ? ' · simple picker' : ''),
-            why: j.plan_source === 'claude' ? dr.reason : '',
+            from: 'From ' + (dr.source && (j.sources || []).length > 1 ? dr.source : j.name) + ' · ' + when + ((dr.picker || j.plan_source) === 'heuristic' ? ' · simple picker' : ''),
+            why: ['claude', 'visual', 'mix'].indexOf(dr.picker || j.plan_source) >= 0 ? dr.reason : '',
             videoUrl: 'media/' + j.id + '/' + encodeURIComponent(dr.file) + '#t=0.1',
             downloadUrl: 'media/' + j.id + '/' + encodeURIComponent(dr.file) + '?download=1'
           });
@@ -801,6 +839,7 @@ class Component extends DCLogic {
       };
     });
     var rp = this.toggle(s.repost), pr = this.toggle(s.promo), sm = this.toggle(s.smart);
+    var rl = this.toggle(s.reelOn !== false), mu = this.toggle(!!s.musicOn);
     var mult = { '1.5x': 1.5, '2x': 2, '3x': 3 }[s.threshold] || 2;
     var modes = [
       { k: 'all', title: 'Review everything', desc: 'Every post waits for your OK.', locked: false },
@@ -894,14 +933,14 @@ class Component extends DCLogic {
       canRetry: !!(job && job.status === 'error'),
       retry: function () { self.api('POST', 'api/jobs/' + job.id + '/retry').then(function (j) { self.putJob(j); self.poll(j.id); }); },
       uploadAnother: function () { self.setState({ jobId: null, upErr: '', uploading: null }); },
-      onFile: function (e) { var f = e.target.files && e.target.files[0]; e.target.value = ''; self.uploadFile(f); },
+      onFile: function (e) { var fs = Array.prototype.slice.call(e.target.files || []); e.target.value = ''; self.uploadFiles(fs); },
       onDragOver: function (e) { e.preventDefault(); },
-      onDrop: function (e) { e.preventDefault(); var f = e.dataTransfer.files && e.dataTransfer.files[0]; self.uploadFile(f); },
+      onDrop: function (e) { e.preventDefault(); self.uploadFiles(e.dataTransfer.files); },
       settingsSummary: (function () {
         var o = self.liveOptions(), parts = [];
         if (o.make_shorts) parts.push('up to ' + o.shorts + (o.shorts === 1 ? ' short' : ' shorts') + ' of ' + o.min_seconds + ' to ' + o.max_seconds + ' s');
         if (o.make_longform) parts.push('a trimmed long-form edit');
-        return 'From your setup answers: ' + parts.join(' and ') + (o.captions ? ', with captions.' : ', no captions.');
+        return 'From your setup answers: ' + parts.join(' and ') + (o.captions ? ', with captions.' : ', no captions.') + (o.combine ? ' Several videos also get a highlight reel.' : '') + (o.music ? ' Music goes under clips without talking.' : '');
       })(),
       pickerSummary: s.hasKey ? 'Claude picks the moments (key saved in Settings).' : 'No Claude key yet, so a simple picker chooses the moments. Add a key in Settings for smart picks.',
       goQuestions: function (e) { e.preventDefault(); self.setState({ screen: 'onboard', ob: 1 }); },
@@ -911,14 +950,18 @@ class Component extends DCLogic {
         if (s.live && job && !job.options.make_shorts && i === 3) label = 'Cutting shorts (skipped: long-form only)';
         if (s.live && job && !job.options.make_longform && i === 4) label = 'Editing the long-form video (skipped: shorts only)';
         var done = at > i, active = at === i;
-        var state = done ? 'Done' : active ? (s.live && i === 0 ? s.upPct + '%' : job && job.status === 'queued' ? 'Waiting…' : 'Working…') : '';
+        var vid = job && /video \d+ of \d+/.exec(job.step_label || '');
+        var state = done ? 'Done' : active ? (s.live && i === 0 ? s.upPct + '%' : job && job.status === 'queued' ? 'Waiting…' : vid ? 'Working on ' + vid[0] + '…' : 'Working…') : '';
         return { label: label, mark: done ? '✓' : '', state: state, ring: done ? '#1F6B35' : active ? '#2448C9' : '#D4D4D8', fill: done ? '#1F6B35' : '#fff', fg: done || active ? '#18181B' : '#71717A' };
       }),
       readySummary: s.live
         ? (job && job.drafts ? job.drafts.length + ' drafts ready: ' + job.drafts.filter(function (x) { return x.kind === 'Short'; }).length + ' shorts' + (job.options.make_longform ? ', 1 long-form' : '') + ' (took ' + Math.max(1, Math.round((job.elapsed || 0) / 60)) + ' min)' : '')
         : list.length + ' drafts ready: ' + nShorts + ' shorts, 1 long-form' + (nTeasers ? ', ' + nTeasers + (nTeasers > 1 ? ' teasers' : ' teaser') : ''),
       readyNote: s.live
-        ? (job && job.plan_source === 'heuristic' ? 'Moments were chosen by the simple picker. Add a Claude key in Settings for smarter picks.' : 'Moments and titles were chosen by Claude.')
+        ? (!job ? '' : job.plan_source === 'heuristic' ? 'Moments were chosen by the simple picker. Add a Claude key in Settings for smarter picks.'
+          : job.plan_source === 'visual' ? 'No talking found, so moments were picked by movement, scene changes and sound.'
+          : job.plan_source === 'mix' ? 'Talking videos were cut around the speech' + ((job.videos || []).some(function (v) { return v.picker === 'claude'; }) ? ' (Claude picked the moments)' : '') + ((job.videos || []).some(function (v) { return !v.speech; }) ? '; videos without talking by movement, scene changes and sound.' : '.')
+          : 'Moments and titles were chosen by Claude.')
         : 'A notification would tell you this on your phone.',
       reviewSub: s.live ? (nConn ? 'Watch each draft, fix the title and caption, then approve or discard. Approving uploads it right away to the connected accounts shown on it.' : 'Watch each draft, fix the title and caption, then approve or discard. No accounts are connected yet, so approving only marks a draft; connect them under Connect accounts.') : 'Nothing goes out until you approve it. Approved posts drop into the schedule at the times shown.',
       hasKey: s.hasKey, keyDraft: s.keyDraft,
@@ -937,6 +980,15 @@ class Component extends DCLogic {
         var on = s.mode === m.k;
         return { title: m.title, desc: m.desc, locked: m.locked, on: on, pick: function () { self.setState({ mode: m.k }); }, bd: on ? '#2448C9' : '#E4E4E7', bg: on ? '#EEF2FF' : '#fff', tag: on ? 'Current' : m.locked ? 'Unlocks after 2 weeks' : '', tagFg: on ? '#2448C9' : '#52525B' };
       }),
+      reelOn: rl.on, reelTrack: rl.track, reelAlign: rl.align, toggleReel: function () { self.setCutPref({ reelOn: !(s.reelOn !== false) }); },
+      musicOn: mu.on, musicTrack: mu.track, musicAlign: mu.align, toggleMusic: function () { self.setCutPref({ musicOn: !s.musicOn }); },
+      musicName: s.musicName || '',
+      musicStatus: s.musicBusy ? 'Uploading the track…' : s.musicErr ? 'Could not save the track: ' + s.musicErr
+        : s.musicName ? 'Track: ' + s.musicName + (s.musicOn ? '' : ' (switched off)') : 'No track yet. Clips without talking keep their own sound.',
+      musicFg: s.musicErr ? '#B42318' : s.musicName && s.musicOn ? '#1F6B35' : '#52525B',
+      musicPick: s.musicName ? 'Choose a different track' : 'Choose a music track',
+      onMusic: function (e) { var f = e.target.files && e.target.files[0]; e.target.value = ''; self.uploadMusic(f); },
+      clearMusic: function () { self.api('DELETE', 'api/music').then(function () { self.setState({ musicName: '' }); }); },
       repostOn: rp.on, repostTrack: rp.track, repostAlign: rp.align, toggleRepost: function () { self.setState({ repost: !s.repost }); },
       promoOn: pr.on, promoTrack: pr.track, promoAlign: pr.align, togglePromo: function () { self.setState({ promo: !s.promo }); },
       smartOn: sm.on, smartTrack: sm.track, smartAlign: sm.align, toggleSmart: function () { self.setState({ smart: !s.smart }); },
