@@ -1,15 +1,20 @@
 """Write a title, caption, description and hashtags for each draft, so they can be posted with the video.
 
-Uses Claude when credentials are available (same as the moment picker). Without them it builds plain drafts from
-the transcript: the first sentences become the caption/description, and the most repeated words become hashtags.
+Uses Claude when credentials are available (same as the moment picker). Claude gets a few frames from each
+finished clip plus what is said in it, so texts describe what is actually on screen. Transcripts that look like
+crowd noise or misheard sound (very few words, endless repeats, several scripts mixed) are left out.
+Without Claude it builds plain drafts from the transcript: the first sentences become the caption/description, and
+the most repeated words become hashtags. Clips without real speech then get no caption rather than invented text.
 The review queue says which one was used, and every field stays editable before posting.
 
 Per-platform assembly (what is actually sent to YouTube, Instagram, Facebook, TikTok) lives in compose().
 """
 from __future__ import annotations
 
+import base64
 import json
 import re
+import subprocess
 from collections import Counter
 from pathlib import Path
 
@@ -46,15 +51,20 @@ SCHEMA = {
     "additionalProperties": False,
 }
 
-PROMPT = """You write the text that goes with a creator's videos when they are posted. Below are the videos cut from today's raw footage, each with what is said in it.
+LANGS = {"en": "English", "de": "German", "es": "Spanish", "fr": "French", "pt": "Portuguese", "it": "Italian",
+         "nl": "Dutch", "th": "Thai", "km": "Khmer", "vi": "Vietnamese", "tr": "Turkish", "pl": "Polish"}
 
-For each video write, in the same language the creator speaks (German footage gets German text):
+PROMPT = """You write the text that goes with a creator's videos when they are posted. Below are the videos cut from today's raw footage. For each one you get frames sampled evenly from the finished clip, in order, and the speech recognised in it.
+
+Base every text on what the frames show: the activity, the place, the event, the people and the mood. Read signs and banners only when they are clearly legible. The recognised speech is a hint only: use it when it is real talk that fits the pictures. Speech marked UNRELIABLE is crowd noise, engines, music or misheard sound: ignore it completely, never quote it, never build a joke or theme on it. Don't guess names, places or results the frames and real speech don't show.
+
+For each video write, {language}:
 - title: for YouTube and Facebook. Specific and curiosity-raising, at most 70 characters, no hashtags, no ALL CAPS, at most one emoji.
 - caption: for Instagram Reels, TikTok and Facebook. 1-2 short sentences (under 220 characters) that hook the viewer and match what the clip actually says. No hashtags in it.
 - description: for YouTube. For a Short: 1-2 sentences. For a long-form video: 2-4 short paragraphs; the first 150 characters must say what the viewer gets. No hashtags in it, no invented links, chapters or timestamps.
 - hashtags: 3-5 tags without the # sign, no spaces. Specific to the topic, one broader one is fine, no generic filler like fyp/viral. Use the creator's usual language.
 
-Only claim what the transcript supports. Write in the creator's own voice (first person), not as a marketer.
+Write in the creator's own voice (first person), not as a marketer. All text uses one language and its normal script; no words from other languages unless they are names.
 {voice}
 Videos:
 {videos}"""
@@ -93,9 +103,72 @@ def draft_text(draft: dict, trans: dict[int | None, list[dict]], max_chars: int 
     elif segs is not None:
         text = " ".join(s["text"] for s in segs)
     else:
-        text = " ".join(s["text"] for v in trans.values() for s in v)
+        # A reel or long-form made from several videos: keep only the videos whose speech looks real, so crowd
+        # noise in one clip doesn't drown out real talk in another.
+        parts = []
+        for v in trans.values():
+            t = " ".join(s["text"] for s in v)
+            span = (v[-1]["end"] - v[0]["start"]) if v else 0
+            if t and not speech_problem(t, span, None):
+                parts.append(t)
+        text = " ".join(parts)
     text = " ".join(text.split())
     return text[:max_chars]
+
+
+# ---------- is the speech real? ----------
+
+_SCRIPTS = [("latin", r"[A-Za-zÀ-ɏ]"), ("cyrillic", r"[Ѐ-ӿ]"), ("greek", r"[Ͱ-Ͽ]"), ("arabic", r"[؀-ۿ]"),
+            ("hebrew", r"[֐-׿]"), ("devanagari", r"[ऀ-ॿ]"), ("thai", r"[฀-๿]"), ("khmer", r"[ក-៿]"),
+            ("cjk", r"[぀-ヿ㐀-鿿가-힯]")]
+
+
+def speech_problem(text: str, seconds: float, picker: str | None) -> str:
+    """Why this transcript shouldn't be trusted, or "" if it looks like real talk."""
+    words = re.findall(r"\w+", text, flags=re.UNICODE)
+    if not words:
+        return "no speech"
+    if picker == "visual":
+        return "the clip was cut by movement and sound, not speech"
+    if seconds > 0 and len(words) / seconds < 0.6:
+        return "only a few scattered words"
+    low = [w.lower() for w in words]
+    if len(low) >= 6 and len(set(low)) / len(low) < 0.4:
+        return "the same few words repeated"
+    used = [name for name, rx in _SCRIPTS if len(re.findall(rx, text)) >= 2]
+    if len(used) > 1:
+        return "several alphabets mixed"
+    return ""
+
+
+# ---------- frames from the finished clip ----------
+
+def frame_count(kind: str, seconds: float, draft_id: str) -> int:
+    if kind == "Long-form":
+        return int(min(10, max(5, seconds // 30)))
+    return 6 if draft_id == "reel" else 4
+
+
+def sample_frames(video: Path, seconds: float, n: int, cache: Path) -> list[bytes]:
+    """n small JPEGs spread over the clip (longest side 512 px). Missing ffmpeg or file -> no frames."""
+    out: list[bytes] = []
+    if not video.is_file() or seconds <= 0:
+        return out
+    cache.mkdir(parents=True, exist_ok=True)
+    for k in range(n):
+        f = cache / f"{video.stem}_{n}_{k}.jpg"
+        if not f.exists():
+            t = seconds * (k + 0.5) / n
+            try:
+                subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{t:.2f}", "-i", str(video),
+                                "-frames:v", "1", "-vf",
+                                "scale='if(gt(iw,ih),512,-2)':'if(gt(iw,ih),-2,512)'", "-q:v", "5", str(f)],
+                               check=True, timeout=60, capture_output=True)
+            except (OSError, subprocess.SubprocessError):
+                continue
+        if f.exists() and f.stat().st_size:
+            out.append(f.read_bytes())
+    return out
 
 
 # ---------- with Claude ----------
@@ -108,26 +181,45 @@ def _voice(prefs: dict) -> str:
         bits.append(f"Tone for titles and captions: {prefs['tone']}.")
     if prefs.get("emoji") is False:
         bits.append("Use no emoji at all.")
-    if prefs.get("lang") and prefs["lang"] != "video":
-        bits.append(f"Write all text in this language (ISO code), whatever language is spoken: {prefs['lang']}.")
     if prefs.get("tags"):
         bits.append(f"Hashtags the creator always uses (they are added automatically, don't repeat them): {prefs['tags']}")
     return ("\n" + "\n".join(bits) + "\n") if bits else ""
 
 
+def language_rule(prefs: dict, items: list[dict]) -> str:
+    """One language for everything: the setting, else the language really spoken, else the speech setting/English."""
+    lang = prefs.get("lang") or "video"
+    if lang != "video":
+        return f"in {LANGS.get(lang, lang)}, whatever language is spoken"
+    fallback = LANGS.get(prefs.get("speech_lang") or "", "English")
+    if any(not it["problem"] for it in items):
+        return (f"in the language the creator really speaks in the videos (judge only from speech not marked "
+                f"UNRELIABLE); if that is unclear, in {fallback}")
+    return f"in {fallback} (none of the speech is reliable, so don't take the language from it)"
+
+
 def write_with_claude(items: list[dict], prefs: dict) -> dict[str, dict]:
     import anthropic
 
-    videos = "\n\n".join(
-        f"[{it['id']}] {it['kind']}, {it['seconds']:.0f} s, working title: {it['title']!r}\n"
-        f"Said in it: {it['text'] or '(no speech; only the file name: ' + it['name'] + ')'}"
-        for it in items)
+    content: list[dict] = [{"type": "text", "text": PROMPT.format(
+        voice=_voice(prefs), language=language_rule(prefs, items), videos="(below)")}]
+    for it in items:
+        speech = (f"UNRELIABLE ({it['problem']}), ignore: {it['text'][:400]}" if it["problem"] and it["text"]
+                  else "none" if not it["text"] else it["text"])
+        content.append({"type": "text", "text": f"\n[{it['id']}] {it['kind']}, {it['seconds']:.0f} s, from "
+                                                f"{it['name'] or 'the footage'}. Working title (may be wrong): "
+                                                f"{it['title']!r}\nSpeech: {speech}\nFrames:"})
+        for jpg in it.get("frames") or []:
+            content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                                        "data": base64.standard_b64encode(jpg).decode()}})
+        if not it.get("frames"):
+            content.append({"type": "text", "text": "(no frames available)"})
     client = anthropic.Anthropic(max_retries=1)
     with client.messages.stream(
         model=MODEL,
         max_tokens=16000,
         output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
-        messages=[{"role": "user", "content": PROMPT.format(voice=_voice(prefs), videos=videos)}],
+        messages=[{"role": "user", "content": content}],
     ) as stream:
         msg = stream.get_final_message()
     if msg.stop_reason == "refusal":
@@ -196,7 +288,7 @@ def keywords(text: str, n: int = 4) -> list[str]:
 
 
 def write_from_transcript(it: dict) -> dict:
-    text = it["text"]
+    text = "" if it.get("problem") else it["text"]
     if not text:
         stem = Path(it["name"]).stem.replace("_", " ").replace("-", " ")
         return {"title": it["title"], "caption": "", "description": "", "hashtags": keywords(stem, 3)}
@@ -231,9 +323,17 @@ def add_copy(drafts: list[dict], job_dir: Path, prefs: dict | None = None, use_c
     items = [{"id": d["id"], "kind": d.get("kind", "Short"), "seconds": float(d.get("seconds") or 0),
               "title": d.get("title", ""), "name": d.get("source") or d.get("file", ""), "picker": d.get("picker"),
               "text": draft_text(d, trans)} for d in drafts]
+    for it in items:
+        it["problem"] = speech_problem(it["text"], it["seconds"], it["picker"])
     written, source, note = {}, "transcript", ""
     if use_claude and items:
         try:
+            budget = 40                       # images per request; plenty for a day's drafts
+            for d, it in zip(drafts, items):
+                n = min(frame_count(it["kind"], it["seconds"], it["id"]), budget)
+                it["frames"] = sample_frames(job_dir / d.get("file", ""), it["seconds"], n,
+                                             job_dir / ".work" / "frames") if n > 0 else []
+                budget -= len(it["frames"])
             written = write_with_claude(items, prefs)
             source = "claude"
         except Exception as e:  # no credentials, no network, refusal, ...
