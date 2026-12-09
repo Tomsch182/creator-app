@@ -6,9 +6,9 @@ author and page are recorded in CATALOG and written to library/music-library/LIC
 downloaded once from opengameart.org into library/music-library. (Like any freely available music, a track could
 still be wrongly claimed by someone else on YouTube; such a claim can be disputed with the CC0 page.)
 
-Mixing: talking clips keep their voice and get the music underneath, pushed down further whenever the voice is there
-(sidechain ducking), so the music fills the pauses and never covers the words. Clips without talking get the music in
-place of their own sound, as before. The video picture is copied, never re-encoded, so mixing takes seconds.
+Mixing: every clip keeps its own sound at full level and gets the music underneath, at the volume picked in Settings
+or Review. Under talking the music dips further whenever the voice is there (sidechain ducking), so it fills the
+pauses and never covers the words; clips without talking get a softer dip on their loud moments. The video picture is copied, never re-encoded, so mixing takes seconds.
 
 Before the first mix, the clip without music is kept in .work/no-music/, so the track can be changed or removed later
 from Review without cutting again.
@@ -106,9 +106,25 @@ CATALOG: list[Track] = [
 ]
 BY_ID = {t.id: t for t in CATALOG}
 
-# Music level under talking (integrated loudness of the music bed before ducking; the voice sits at -14 LUFS) and
-# for clips without talking (where the music is the only sound).
-LEVELS = {"low": (-30, -20), "medium": (-26, -16), "high": (-22, -14)}
+# Music volume, 0-100 (Settings and Review). The video's own sound always stays at full level (about -14 LUFS after
+# cutting); the music bed is levelled to bed_lufs(volume) before ducking, so 20 sits well in the background.
+VOLUMES = [10, 20, 35, 50, 70]
+DEFAULT_VOLUME = 20
+_OLD_LEVELS = {"low": 10, "medium": 20, "high": 35}
+
+
+def volume_of(v) -> int:
+    """0-100 from a number or an older low/medium/high setting."""
+    if isinstance(v, str) and v in _OLD_LEVELS:
+        return _OLD_LEVELS[v]
+    try:
+        return max(1, min(100, int(float(v))))
+    except (TypeError, ValueError):
+        return DEFAULT_VOLUME
+
+
+def bed_lufs(volume: int) -> float:
+    return round(-46 + 0.4 * volume_of(volume), 1)        # 10 -> -42, 20 -> -38, 35 -> -32, 50 -> -26, 70 -> -18
 
 _dl_lock = threading.Lock()
 _state = {"busy": False, "error": "", "done": 0}
@@ -210,11 +226,12 @@ def _has_audio(f: Path) -> bool:
     return bool(out.stdout.strip())
 
 
-def mix(video: Path, tracks: list[Path], out: Path, speech: bool, level: str = "medium") -> None:
-    """Put music under `video` (written to `out`). Several tracks play one after another with a 2 s crossfade, so a
-    long-form doesn't loop one song ten times; if they still run out, the whole playlist loops."""
+def mix(video: Path, tracks: list[Path], out: Path, speech: bool, volume=DEFAULT_VOLUME) -> None:
+    """Put music under `video` (written to `out`), keeping the video's own sound at full level. Several tracks play
+    one after another with a 2 s crossfade, so a long-form doesn't loop one song ten times; if they still run out,
+    the last one loops."""
     _, _, dur = probe(video)
-    bed, alone = LEVELS.get(level, LEVELS["medium"])
+    bed = bed_lufs(volume)
     lens = [max(_seconds(t), 1.0) for t in tracks]
     seq: list[int] = []
     total = 0.0
@@ -233,14 +250,17 @@ def mix(video: Path, tracks: list[Path], out: Path, speech: bool, level: str = "
         parts.append(f"[{last}][m{n}]acrossfade=d=2[x{n}]")
         last = f"x{n}"
     fade = min(2.0, dur / 4)
-    tail = (f"atrim=0:{dur:.3f},asetpts=PTS-STARTPTS,loudnorm=I={bed if speech else alone}:TP=-2,{fmt},"
+    tail = (f"atrim=0:{dur:.3f},asetpts=PTS-STARTPTS,loudnorm=I={bed}:TP=-2,{fmt},"
             f"afade=t=in:d=0.4,afade=t=out:st={max(dur - fade, 0):.3f}:d={fade:.3f}")
-    if speech and _has_audio(video):
+    if _has_audio(video):
         parts.append(f"[{last}]{tail}[mus]")
-        parts.append(f"[0:a]{fmt},asplit=2[voice][key]")
-        # Push the music down ~15 dB while the voice is there; let it come back up gently in the pauses.
-        parts.append("[mus][key]sidechaincompress=threshold=0.015:ratio=12:attack=15:release=600:knee=4[duck]")
-        parts.append("[voice][duck]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]")
+        parts.append(f"[0:a]{fmt},asplit=2[orig][key]")
+        # Talking: push the music down ~15 dB while the voice is there, back up gently in the pauses.
+        # No talking: a softer dip, so loud moments of the clip's own sound (a hit, a crowd, an engine) come through.
+        duck = ("threshold=0.015:ratio=12:attack=15:release=600:knee=4" if speech
+                else "threshold=0.03:ratio=4:attack=20:release=500:knee=6")
+        parts.append(f"[mus][key]sidechaincompress={duck}[duck]")
+        parts.append("[orig][duck]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]")
     else:
         parts.append(f"[{last}]{tail}[a]")
     graph = ";".join(parts)
@@ -258,7 +278,7 @@ def _place(src: Path, dest: Path) -> None:
         shutil.copy2(src, dest)
 
 
-def set_track(video: Path, tracks: list[Path], speech: bool, level: str = "medium") -> None:
+def set_track(video: Path, tracks: list[Path], speech: bool, volume=DEFAULT_VOLUME) -> None:
     """Give `video` this music (empty list = its own sound back). Keeps the version without music the first time."""
     keep = video.parent / ".work" / "no-music"
     keep.mkdir(parents=True, exist_ok=True)
@@ -267,7 +287,7 @@ def set_track(video: Path, tracks: list[Path], speech: bool, level: str = "mediu
         os.replace(video, dry)
     tmp = video.with_name(video.stem + "_music.mp4")
     if tracks:
-        mix(dry, tracks, tmp, speech, level)
+        mix(dry, tracks, tmp, speech, volume)
     else:
         _place(dry, tmp)
     os.replace(tmp, video)
