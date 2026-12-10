@@ -327,7 +327,7 @@ background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' wid
 <div class="drop" onDragover="{{onDragOver}}" onDrop="{{onDrop}}">
 <span class="drop-ico"><span class="ico i-upload"></span></span>
 <strong style="font-size: 19px">Drop one or more videos here</strong>
-<span class="small">MP4 or MOV, with or without talking. Pick several to cut them together. Add photos too and they're worked into the videos. {{stayNote}}</span>
+<span class="small">MP4 or MOV, with or without talking. Pick several to cut them together. Add photos too and they're worked into the videos. Any order is fine: the app puts them in the order that works best. {{stayNote}}</span>
 <label class="btn primary" style="cursor: pointer">Choose videos and photos<input type="file" multiple accept="video/*,image/*,.mov,.mp4,.m4v,.mkv,.jpg,.jpeg,.png,.heic,.webp" onChange="{{onFile}}" style="display: none"></label>
 <div class="sumchips"><sc-for list="{{summaryChips}}" as="c" hint-placeholder-count="4"><span class="sumchip">{{c}}</span></sc-for></div>
 <span class="small">{{pickerSummary}} <a href="#" onClick="{{goCutSettings}}">Change settings</a></span>
@@ -521,7 +521,7 @@ background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' wid
 <sc-if value="{{live}}" hint-placeholder-val="{{false}}">
 <section class="card stack">
 <div class="set-head"><h2>Smart highlight picking</h2>
-<p class="small">With a Claude API key, Claude reads the transcript, picks the moments worth a short, writes titles, and cuts retakes and false starts from the long-form. Without one, a simple picker takes the busiest stretches of talking. Each video costs a few cents of API use.</p></div>
+<p class="small">With a Claude API key, Claude watches the footage and reads the transcript, picks the moments worth a short, puts several videos in the best order, writes titles, and cuts retakes and false starts from the long-form. Without one, a simple picker takes the busiest stretches of talking. Each video costs a few cents of API use.</p></div>
 <p class="small {{keyCls}}" style="font-weight: 600">{{keyStatus}}</p>
 <label class="field">Claude API key (from platform.claude.com, starts with sk-ant-)<input type="password" autocomplete="off" value="{{keyDraft}}" onChange="{{onKey}}" placeholder="sk-ant-..."></label>
 <div class="row-wrap" style="gap: 8px"><button class="btn primary" onClick="{{saveKey}}" disabled="{{!keyDraft}}">Save key</button><sc-if value="{{hasKey}}" hint-placeholder-val="{{false}}"><button class="btn" onClick="{{clearKey}}">Remove key</button></sc-if></div>
@@ -1176,7 +1176,7 @@ class Component extends DCLogic {
         seg('language', 'Spoken language', 'Setting it avoids wrong guesses on short or noisy clips.', LANGS),
         seg('model', 'Transcription', 'Bigger models hear more accurately, and download once the first time (Accurate about 1.5 GB, Best about 3 GB). Best needs a graphics card to be quick.', [['base', 'Fast'], ['small', 'Balanced'], ['medium', 'Accurate'], ['large-v3', 'Best']])
       ] },
-      { title: 'Several videos and videos without talking', desc: 'Videos with little or no talking are cut by what happens on screen: movement, scene changes and how lively the sound is. When you upload several at once, the long-form joins them in the order you picked.', rows: [
+      { title: 'Several videos and videos without talking', desc: 'Videos with little or no talking are cut by what happens on screen: movement, scene changes and how lively the sound is. When you upload several at once, Claude looks at them all and joins them in the order that tells the best story; the order you picked them in doesn't matter.', rows: [
         sw('combine', 'Highlight reel', 'With several videos, also make one short with a few seconds from each.')
       ] },
       { title: 'Background music', desc: 'Music goes on after cutting. In Review you can change or remove the track on each video before it posts.', rows: [
@@ -1631,8 +1631,8 @@ class Component extends DCLogic {
       readyNote: s.live
         ? (!job ? '' : job.plan_source === 'heuristic' ? 'Moments were chosen by the simple picker. Add a Claude key in Settings → App for smarter picks.'
           : job.plan_source === 'visual' ? 'No talking found, so moments were picked by movement, scene changes and sound.'
-          : job.plan_source === 'mix' ? 'Talking videos were cut around the speech' + ((job.videos || []).some(function (v) { return v.picker === 'claude'; }) ? ' (Claude picked the moments)' : '') + ((job.videos || []).some(function (v) { return !v.speech; }) ? '; videos without talking by movement, scene changes and sound.' : '.')
-          : 'Moments and titles were chosen by Claude.')
+          : job.plan_source === 'mix' ? ((job.videos || []).some(function (v) { return v.picker === 'claude'; }) ? 'Claude watched the videos and picked the moments' + ((job.videos || []).some(function (v) { return v.picker === 'visual' || v.picker === 'heuristic'; }) ? '; the rest were picked by movement, sound and speech.' : '.') : 'Talking videos were cut around the speech; videos without talking by movement, scene changes and sound.')
+          : 'Claude watched the footage and chose the moments and titles.')
         : 'A notification would tell you this on your phone.',
       reviewSub: s.screen === 'favs' ? 'Videos you starred. Download them any time, or open Review to post them.' : s.live ? (nConn ? 'Watch each draft, fix the title, caption, description and hashtags under Edit text, then approve or discard. ' + (st.freq === 'approve' ? 'Approving uploads it right away to the connected accounts shown on it.' : 'Approving puts it in each connected account\'s next free slot (see Settings, Posting); Post now skips the wait.') : 'Watch each draft, fix the title and caption, then approve or discard. No accounts are connected yet, so approving only marks a draft.') : 'Nothing goes out until you approve it. Approved posts drop into the schedule at the times shown.',
       hasKey: s.hasKey, keyDraft: s.keyDraft,

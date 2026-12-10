@@ -186,7 +186,7 @@ SCHEMA = {
     "additionalProperties": False,
 }
 
-SYSTEM = """You are a senior short-form video editor. Creators send you raw, self-recorded phone footage, often German, often handheld talking-to-camera. You decide what gets cut, working from a transcript split into numbered sentences. Write titles and on-screen text in the language the creator speaks."""
+SYSTEM = """You are a senior short-form video editor. Creators send you raw, self-recorded phone footage, often German, often handheld talking-to-camera. You decide what gets cut, working from a transcript split into numbered sentences and, when given, frames from the video. Write titles and on-screen text in the language the creator speaks."""
 
 PROMPT = """Transcript ({minutes:.1f} minutes). Each line: [sentence number] start-end seconds, (pause before it), text. Words like "ähm"/"um" are fillers.
 
@@ -211,6 +211,11 @@ PHOTO_TASK = """
    - The creator also sent {p} photos (numbered 0-{last}, shown above). In each clip's photos list, place any photo that clearly shows what a sentence is talking about: {{photo, sentence}}. It is shown as a 2-3 second cutaway while that sentence plays. Don't force photos that don't fit.
 
 3b. longform_photos: the same for the full-length edit: each photo that fits, at the sentence it illustrates. Use each photo at most once."""
+
+
+def _plain(text: str) -> str:
+    from .see import plain
+    return plain(text)
 
 
 def _fmt(sents: list[Sentence]) -> str:
@@ -244,8 +249,12 @@ def thumbnail_jpeg(path: Path, size: int) -> bytes:
     return buf.tobytes()
 
 
+FRAMES_NOTE = """Frames from the video itself: one every {step:.1f} s, 12 per sheet, read left to right, top to bottom, each stamped with its time in seconds. Use them to judge what the viewer sees at each sentence: a strong visual moment (something happening, a reveal, a reaction, the subject close to the camera) makes a better opening than a static shot, and a clip should not open or end on an empty frame or the camera pointing away. The words still decide where cuts go."""
+
+
 def plan_with_claude(sents: list[Sentence], n: int, min_s: float, max_s: float, duration: float,
-                     photos: list[Path] | None = None, key: str | None = None) -> Plan:
+                     photos: list[Path] | None = None, key: str | None = None,
+                     sheets: list[bytes] | None = None, frame_step: float = 0.0) -> Plan:
     import anthropic
 
     photos = photos or []
@@ -253,7 +262,12 @@ def plan_with_claude(sents: list[Sentence], n: int, min_s: float, max_s: float, 
     k = max(n + 3, round(n * 1.6))
     text = PROMPT.format(minutes=duration / 60, transcript=_fmt(sents), k=k, n=n, min_s=int(min_s), max_s=int(max_s),
                          photo_task=PHOTO_TASK.format(p=len(photos), last=len(photos) - 1) if photos else "")
-    content = _photo_blocks(photos) + [{"type": "text", "text": text}]
+    content = _photo_blocks(photos)
+    if sheets:
+        from .see import sheet_blocks
+        content += [{"type": "text", "text": FRAMES_NOTE.format(step=frame_step or duration / 24)}]
+        content += sheet_blocks(sheets, "Video frames, ")
+    content += [{"type": "text", "text": text}]
     live: dict = {}
 
     def ask():
@@ -294,7 +308,7 @@ def plan_with_claude(sents: list[Sentence], n: int, min_s: float, max_s: float, 
         score = (0.35 * c["hook_score"] + 0.25 * c["payoff_score"] + 0.25 * c["standalone_score"]
                  + 0.15 * c["energy_score"])
         clip = clip_from_sentences(sents, a, b, drop, cold, duration, c["title"],
-                                   sents[cold if cold is not None else a].text, c["reason"], score, c["on_screen_hook"])
+                                   sents[cold if cold is not None else a].text, c["reason"], score, _plain(c["on_screen_hook"]))
         if clip is None:
             continue
         clip = fit_length(clip, sents, a, b, drop, cold, min_s, max_s, duration,
@@ -418,14 +432,15 @@ def detect_retakes(sents: list[Sentence]) -> list[int]:
 
 
 def make_plan(segments: list[Segment], n: int = 3, min_s: float = 20, max_s: float = 60,
-              duration: float | None = None, photos: list[Path] | None = None, key: str | None = None) -> Plan:
+              duration: float | None = None, photos: list[Path] | None = None, key: str | None = None,
+              sheets: list[bytes] | None = None, frame_step: float = 0.0) -> Plan:
     sents = sentences(segments)
     duration = duration or (segments[-1].end if segments else 0)
     if not sents:
         return Plan([], [], "Untitled", "heuristic", sentences=sents)
     # Credentials can come from the Settings key, ANTHROPIC_API_KEY or an `ant auth login` profile, so just try.
     try:
-        return plan_with_claude(sents, n, min_s, max_s, duration, photos, key)
+        return plan_with_claude(sents, n, min_s, max_s, duration, photos, key, sheets, frame_step)
     except Exception as e:  # no credentials, no network, refusal, ...
         note = f"{type(e).__name__}: {e}"[:300]
         print(f"Claude highlight picking unavailable ({note}); using heuristic clip picker.")

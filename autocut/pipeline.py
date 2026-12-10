@@ -12,8 +12,9 @@ Each video is transcribed, then cut like an editor would:
   or their own few seconds in the highlight reel and the long-form edit.
 
 With several items the run also makes:
-- a highlight reel: one vertical short with a few seconds from each video and photo, in upload order;
-- one long-form compilation: every video trimmed and joined in upload order.
+- a highlight reel: one vertical short with a few seconds from each video and photo;
+- one long-form compilation: every video trimmed and joined.
+Both run in the order Claude finds best (story, energy, what belongs together), not the upload order.
 """
 from __future__ import annotations
 
@@ -34,7 +35,7 @@ from .render import (CaptionStyle, Cutaway, Track, add_music, edit_words, face_t
                      reporting, write_captions, _ass_time)
 from .transcribe import Segment, Sentence, load_wav, transcribe
 from .highlights import tighten, _all_words, _word_index
-from . import visual
+from . import cancel, dedup, see, visual
 
 
 @dataclass
@@ -84,11 +85,18 @@ def _noop(step: int, label: str, frac: float | None = None) -> None:
 
 
 def talking(segments: list[Segment], duration: float) -> bool:
-    """Enough speech to cut around? GUESS: at least 8 words covering a fifth of the video. Below that, a few
+    """Enough speech to cut around? GUESS: at least 8 words, spoken over a quarter of the video. Below that, a few
     shouted words over action footage shouldn't decide the edit."""
-    words = sum(len(s.words) for s in segments)
-    spoken = sum(s.end - s.start for s in segments)
-    return words >= 8 and spoken >= 0.2 * duration
+    ws = [w for s in segments for w in s.words]
+    # Time actually spent talking, from the words (a whisper segment can stretch over a long silent gap: "that's
+    # third, ... fifth" across 10 s of motorbikes is not a talking video).
+    spoken, last = 0.0, -1.0
+    for w in ws:
+        a, b = max(w.start, last), w.end
+        if b > a:
+            spoken += b - a
+            last = b
+    return len(ws) >= 8 and spoken >= 0.25 * duration
 
 
 @dataclass
@@ -105,7 +113,11 @@ class Source:
     shorts: list[Clip] = field(default_factory=list)
     keep: list[tuple[float, float]] = field(default_factory=list)
     activity: visual.Activity | None = None
+    best: list[tuple[float, float]] = field(default_factory=list)   # strongest few seconds (Claude), for the reel
+    summary: str = ""        # what Claude saw in a video without talking
+    order_note: str = ""     # why the videos run in the order they do
     longform_title: str = ""
+    note: str = ""           # why Claude wasn't used for this video, if it wasn't
     plan: Plan | None = None
     order: int = 0           # position in the upload (photos included)
     trimmed: bool = False    # the long-form left out stretches to fit the length setting
@@ -177,11 +189,15 @@ def longform_spans(sents: list[Sentence], drop: set[int], duration: float,
     return merge_spans(spans)
 
 
-def analyse(src: Source, opts: Options, n: int, photos: list[Photo]) -> None:
+def analyse(src: Source, opts: Options, n: int, photos: list[Photo], context: str = "") -> None:
     if talking(src.segments, src.duration):
         src.speech = True
+        # Claude also sees the picture (fewer frames than for silent videos: the words carry most of it).
+        frames = see.video_sheets(src.video, src.width, src.height, src.duration, 24 if src.duration <= 300 else 36,
+                                  src.work / "see")
         plan = make_plan(src.segments, max(n, 1), opts.min_seconds, opts.max_seconds, src.duration,
-                         [p.path for p in photos][:12])
+                         [p.path for p in photos][:12], sheets=frames,
+                         frame_step=see.sample_times(src.duration, 24 if src.duration <= 300 else 36)[0])
         src.plan = plan
         src.plan_source = plan.source
         src.shorts = plan.shorts
@@ -192,18 +208,134 @@ def analyse(src: Source, opts: Options, n: int, photos: list[Photo]) -> None:
     samples = load_wav(wav) if wav.exists() else None
     act = visual.analyse(src.video, samples, src.duration)
     src.activity = act
+    keep = visual.keep_active(act, max_dead=edit_style(opts)["dead"])
+    try:
+        words = " ".join(f"{w.start:.1f} {w.text.strip()}" for s in src.segments for w in s.words)[:1500]
+        seen = see.plan_silent(src.video, src.name, src.width, src.height, src.duration, act, max(n, 1),
+                               opts.min_seconds, opts.max_seconds, src.work / "see", words=words,
+                               context=context, language=opts.language or "the creator's language (English if unsure)")
+        src.plan_source = "claude"
+        src.shorts = seen["shorts"]
+        src.best = seen["best"]
+        src.summary = seen["summary"]
+        src.longform_title = seen["title"]
+        src.keep = see.subtract(keep, seen["drop"]) or keep
+        return
+    except cancel.Cancelled:
+        raise
+    except Exception as e:  # no key, no network, no frames: pick by motion and sound
+        src.note = f"{type(e).__name__}: {e}"[:300]
+        print(f"Claude couldn't watch {src.name} ({src.note}); picking by motion and sound.")
     src.plan_source = "visual"
     stem = Path(src.name).stem
     for k, (a, b, score) in enumerate(visual.best_windows(act, _silent_length(opts), max(n, 1), min_len=5), 1):
         src.shorts.append(Clip(a, b, f"{stem} highlight {k}" if n > 1 else f"{stem} highlight",
                                "", f"no talking: the liveliest {b - a:.0f} s (motion, scene changes, sound; "
                                    f"score {score:.2f})", score=score))
-    src.keep = visual.keep_active(act, max_dead=edit_style(opts)["dead"])
+    src.keep = keep
+
+
+WEAK = 5.0   # GUESS: a Claude score (1-10) below this isn't worth posting, unless nothing better exists
+
+
+def running_order(sources: list[Source], photos: list[Photo]) -> str:
+    """The upload order means nothing: Claude decides the order of the reel and the long-form (story, energy,
+    what belongs together). Without Claude: by recording time when every video has one, else as uploaded.
+    Rewrites .order on sources and photos; returns why (also kept in plan.json)."""
+    vids = []
+    for i, s in enumerate(sources, 1):
+        if s.speech and s.plan and s.plan.sentences:
+            about = (s.longform_title + ". " if s.longform_title else "") + "Opens: \"" + \
+                " ".join(x.text for x in s.plan.sentences[:3])[:300] + "\" Ends: \"" + \
+                " ".join(x.text for x in s.plan.sentences[-2:])[:200] + "\""
+        else:
+            about = s.summary
+        vids.append({"label": f"V{i}", "name": s.name, "seconds": s.duration, "talking": s.speech,
+                     "recorded": see.recorded_at(s.video), "about": about, "video": s.video,
+                     "width": s.width, "height": s.height, "src": s})
+    phs = [{"label": f"P{j}", "name": p.name, "path": p.path, "photo": p} for j, p in enumerate(photos, 1)]
+    by_label = {v["label"]: v["src"] for v in vids} | {p["label"]: p["photo"] for p in phs}
+    try:
+        order, why = see.arrange(vids, phs)
+    except cancel.Cancelled:
+        raise
+    except Exception as e:
+        print(f"Claude couldn't choose the running order ({type(e).__name__}: {e}); using recording times.")
+        if all(v["recorded"] for v in vids) and not phs:
+            order = [v["label"] for v in sorted(vids, key=lambda v: v["recorded"])]
+            why = "in the order they were recorded"
+        else:
+            return "as uploaded"
+    for k, label in enumerate(order):
+        by_label[label].order = k
+    print("Running order:", " ".join(order), "-", why)
+    sources[0].order_note = why
+    return why
+
+
+def drop_repeats(sources: list[Source]) -> dict:
+    """Uploads that share footage (a phone's highlight video next to its clips, a clip sent twice): only the best
+    short of a moment is kept, and the long-form shows each moment once (the shorter video gives way, then it's
+    left out if nothing else remains). Returns the matches per pair of videos (i, j), for the reel."""
+    with ThreadPoolExecutor(max_workers=min(len(sources), 4)) as pool:
+        prints = list(pool.map(lambda s: dedup.fingerprints(s.video, s.work / "prints8.npy"), sources))
+    m: dict = {}
+    for i in range(len(sources)):
+        for j in range(i + 1, len(sources)):
+            found = dedup.matches(prints[i], prints[j])
+            print(f"Repeat check {sources[i].name} / {sources[j].name}: closest {dedup.min_distance(prints[i], prints[j]):.2f}, "
+                  f"{sum(b - a for a, b, _, _ in found):.1f} s shared")
+            if found:
+                m[(i, j)] = found
+                # Seen from the other video too, sample by sample (a compilation may trim or reorder the copy, so
+                # turning the first list around would miss parts).
+                m[(j, i)] = dedup.matches(prints[j], prints[i]) or [(c, d, a, b) for a, b, c, d in found]
+    if not m:
+        return m
+    # Shorts: best first; one that mostly shows the same footage as a better one goes.
+    cands = sorted(((c.score, i, k, c) for i, s in enumerate(sources) for k, c in enumerate(s.shorts)),
+                   key=lambda x: (-x[0], x[1], x[2]))
+    kept: list[tuple[int, Clip]] = []
+    for _, i, _, c in cands:
+        if any(j != i and (i, j) in m and
+               dedup.shared(c.spans, d.spans, m[(i, j)]) >= 0.4 * min(c.seconds, d.seconds) for j, d in kept):
+            print(f"Left out short '{c.title}' from {sources[i].name}: same footage as a better one")
+            continue
+        kept.append((i, c))
+    for i, s in enumerate(sources):
+        ids = {id(c) for j, c in kept if j == i}
+        s.shorts = [c for c in s.shorts if id(c) in ids]
+    # Long-form: the shorter video loses the shared stretch (videos with talking are left alone: cutting them
+    # mid-sentence would be worse than a repeat).
+    for (i, j), found in m.items():
+        a, b = sources[i], sources[j]
+        if a.speech or (a.duration, -i) > (b.duration, -j):
+            continue
+        before = sum(y - x for x, y in a.keep)
+        a.keep = dedup.subtract(a.keep, [(x, y) for x, y, _, _ in found])
+        if sum(y - x for x, y in a.keep) < 2.0:
+            a.keep = []
+        print(f"Long-form: {a.name} gives way to {b.name} ({before - sum(y - x for x, y in a.keep):.1f} s repeated)")
+    return m
 
 
 def pick_round_robin(sources: list[Source], n: int) -> list[tuple[Source, Clip]]:
-    """Up to n shorts overall, taking each video's best pick in turn so every video gets a chance."""
+    """Up to n shorts overall, taking each video's best pick in turn so every video gets a chance. When Claude
+    scored the moments, the strongest videos go first and weak moments are left out (a short is only made from a
+    weak moment when there is nothing else at all)."""
     out: list[tuple[Source, Clip]] = []
+    scored = [s for s in sources if s.plan_source == "claude" and s.shorts]
+    if scored and len(scored) == len([s for s in sources if s.shorts]):
+        order = sorted(sources, key=lambda s: -(s.shorts[0].score if s.shorts else 0))
+        queues = [[c for c in s.shorts if c.score >= WEAK] for s in order]
+        if not any(queues):
+            best = max(scored, key=lambda s: s.shorts[0].score)
+            return [(best, best.shorts[0])][:n]
+        while len(out) < n and any(queues):
+            for s, q in zip(order, queues):
+                if q and len(out) < n:
+                    out.append((s, q.pop(0)))
+        return out
     queues = [list(s.shorts) for s in sources]
     while len(out) < n and any(queues):
         for s, q in zip(sources, queues):
@@ -212,13 +344,15 @@ def pick_round_robin(sources: list[Source], n: int) -> list[tuple[Source, Clip]]
     return out
 
 
-def reel_bites(sources: list[Source], max_total: float) -> list[tuple[Source, list[tuple[float, float]]]]:
-    """A few seconds from each video for the highlight reel, in upload order: for talking videos the opening
+def reel_bites(sources: list[Source], max_total: float,
+               repeats: dict | None = None) -> list[tuple[Source, list[tuple[float, float]]]]:
+    """A few seconds from each video for the highlight reel (in running order): for talking videos the opening
     sentences of their best moment (whole sentences, 3-8 s), for the others their liveliest stretch."""
     per = min(6.0, max(2.5, max_total / max(len(sources), 1)))
+    per_silent = min(4.0, per)   # GUESS: action bites work shorter; a static stretch in a reel drags fast
     bites = []
     total = 0.0
-    for s in sources:
+    for s in sorted(sources, key=lambda s: s.order):
         if s.speech:
             if s.shorts:
                 spans = s.shorts[0].spans
@@ -235,6 +369,22 @@ def reel_bites(sources: list[Source], max_total: float) -> list[tuple[Source, li
             else:
                 g = s.segments[0]
                 take = [(max(g.start - 0.1, 0), min(g.end + 0.25, g.start + 8))]
+        elif s.best:
+            # Claude's strongest few seconds, trimmed to this video's share of the reel; skipping any that another
+            # video already showed in the reel.
+            take = []
+            i = sources.index(s)
+            for a, b in s.best:
+                t = see.trim_dead([(a, b)], s.activity, max_trim=2.0)
+                t = [(t[0][0], min(t[0][1], t[0][0] + per_silent))] if t else []
+                if not t:
+                    continue
+                if not any((i, sources.index(o)) in (repeats or {}) and
+                           dedup.shared(t, sp, repeats[(i, sources.index(o))]) > 0.5 for o, sp in bites):
+                    take = t
+                    break
+            if not take:
+                continue
         else:
             win = visual.best_windows(s.activity, per, 1)
             if not win:
@@ -378,7 +528,8 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
     extra = max(0, int(opts.teasers or 0)) if opts.make_longform else 0
 
     def pick(src: Source):
-        analyse(src, opts, n + extra, photos)
+        ctx = f", video {sources.index(src) + 1} of {total} filmed the same day" if total > 1 else ""
+        analyse(src, opts, n + extra, photos, ctx)
         with plock:
             done_n[0] += 1
             if total > 1:
@@ -387,10 +538,15 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
     with ThreadPoolExecutor(max_workers=min(total, 6)) as apool:   # Claude calls run side by side
         for f in [apool.submit(pick, s) for s in sources]:
             f.result()
+    if total + len(photos) > 1 and (opts.make_longform or (n and opts.combine)):
+        progress(2, "Working out the best running order", None)
+        running_order(sources, photos)
+    repeats = drop_repeats(sources) if total > 1 else {}
     timings["pick"] = round(time.time() - t1, 1)
     (out / "plan.json").write_text(json.dumps([
-        {"name": s.name, "speech": s.speech, "picker": s.plan_source, "keep": s.keep,
-         "note": s.plan.note if s.plan else "",
+        {"name": s.name, "speech": s.speech, "picker": s.plan_source, "keep": s.keep, "order": s.order,
+         "order_note": s.order_note,
+         "note": s.plan.note if s.plan else s.note, "summary": s.summary, "best": s.best,
          "drop_sentences": s.plan.drop_sentences if s.plan else [],
          "sentences": [{"id": x.id, "start": round(x.start, 2), "end": round(x.end, 2), "text": x.text}
                        for x in (s.plan.sentences if s.plan else [])],
@@ -452,7 +608,7 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
     reel_pieces: list[Path] = []
     bites = []
     if reel:
-        bites = reel_bites(sources, opts.max_seconds)
+        bites = reel_bites(sources, opts.max_seconds, repeats)
         items: list[tuple[int, object]] = [(s.order, (s, sp)) for s, sp in bites] + [(p.order, p) for p in photos]
         items.sort(key=lambda x: x[0])
         if len(items) >= 2:
@@ -557,7 +713,7 @@ def run_many(videos: list[tuple[Path, str]], out: Path, opts: Options,
             "id": "reel", "kind": "Short", "file": "reel.mp4", "seconds": round(secs, 1),
             "source": ", ".join(names), "picker": "mix", "speech": any(s.speech for s, _ in bites),
             "title": f"Highlights from {len(reel_items)} clips",
-            "caption": "", "reason": f"{len(reel_items)} moments, one from each video and photo, in upload order",
+            "caption": "", "reason": f"{len(reel_items)} moments from your videos and photos, in the order that flows best",
         })
     if long_plan:
         drafts.append(_longform_finish(long_plan, sources, photos, out, progress, music, opts))
@@ -589,6 +745,8 @@ def _longform_plan(sources: list[Source], photos: list[Photo], out: Path, opts: 
     tasks: list = []
     chapters = ""
     for i, src in enumerate(sources, 1):
+        if not src.keep:     # all of it already shown by another video
+            continue
         dest = out / "longform.mp4" if single else out / ".work" / f"long_{i:02d}.mp4"
         spans = src.keep
         cues = []
