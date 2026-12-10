@@ -84,6 +84,11 @@ public class MainActivity extends Activity {
     private String current;                                  // the address the app is showing now
     private long learnedAt;
     private ConnectivityManager.NetworkCallback netWatch;
+    private LinearLayout shrinkView;                         // "Making your videos smaller…" while it runs
+    private TextView shrinkText;
+    private ProgressBar shrinkBar;
+    private Shrinker shrinker;
+    private Runnable shrinkFull, shrinkCancel;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -100,6 +105,8 @@ public class MainActivity extends Activity {
         setUpWeb();
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         root.addView(buildStatus(), new FrameLayout.LayoutParams(-1, -1));
+        root.addView(buildShrinkView(), new FrameLayout.LayoutParams(-1, -1));
+        new Thread(() -> Shrinker.cleanUp(this)).start();
         setContentView(root);
 
         if (saved != null && web.restoreState(saved) != null) {
@@ -252,6 +259,7 @@ public class MainActivity extends Activity {
             if (buttons.getVisibility() == View.VISIBLE) connect();
             return;
         }
+        if (shrinker != null) { soon(30000); return; }       // don't reload the page while videos are being shrunk
         if (!choosing.compareAndSet(false, true)) { soon(5000); return; }
         new Thread(() -> {
             String best;
@@ -518,8 +526,9 @@ public class MainActivity extends Activity {
             } else {
                 picked = WebChromeClient.FileChooserParams.parseResult(result, data);
             }
-            pendingChooser.onReceiveValue(picked);
+            ValueCallback<Uri[]> cb = pendingChooser;
             pendingChooser = null;
+            handOver(picked, cb);
             return;
         }
         super.onActivityResult(request, result, data);
@@ -539,6 +548,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (shrinker != null) { if (shrinkCancel != null) shrinkCancel.run(); return; }
         if (fullView != null) { leaveFullscreen(); return; }
         if (status.getVisibility() != View.VISIBLE && web.canGoBack()) web.goBack();
         else super.onBackPressed();
@@ -571,6 +581,102 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         if (status.getVisibility() != View.VISIBLE) web.saveState(out);
+    }
+
+    // ---------- making big videos smaller before they're uploaded ----------
+
+    /**
+     * Gives the picked files to the page, which uploads them. Videos sharper than 1080p are first shrunk to 1080p on
+     * the phone (see Shrinker) when the Settings say so: by default only away from home, where the upload goes over
+     * mobile data or someone else's Wi-Fi and the internet; at home the Wi-Fi is fast and the original goes as it is.
+     */
+    private void handOver(Uri[] picked, ValueCallback<Uri[]> cb) {
+        if (picked == null || picked.length == 0) { cb.onReceiveValue(picked); return; }
+        web.evaluateJavascript("(window.caShrink && window.caShrink()) || 'away'", v -> {
+            String mode = v == null ? "away" : v.replace("\"", "");
+            boolean away = current != null && current.startsWith("https://");
+            if (mode.equals("never") || (!mode.equals("always") && !away)) { cb.onReceiveValue(picked); return; }
+            AtomicBoolean answered = new AtomicBoolean();
+            java.util.function.Consumer<Uri[]> give = uris -> {
+                if (!answered.compareAndSet(false, true)) return;
+                if (shrinker != null) shrinker.stop();
+                shrinker = null;
+                shrinkView.setVisibility(View.GONE);
+                cb.onReceiveValue(uris);
+            };
+            Shrinker sh = new Shrinker(this, picked, new Shrinker.Listener() {
+                @Override public void onProgress(int index, int count, int pct) {
+                    shrinkBar.setIndeterminate(false);
+                    shrinkBar.setProgress(pct);
+                    shrinkText.setText((count > 1 ? "Video " + (index + 1) + " of " + count + " · " : "") + pct + "%\n\n"
+                            + "Videos sharper than 1080p (like 4K) are made smaller first, so they upload several times "
+                            + "faster. Your shorts and long-form videos are 1080p either way, so they look the same.");
+                }
+                @Override public void onDone(Uri[] result, int shrunk, int failed) {
+                    if (failed > 0) Toast.makeText(MainActivity.this, failed == 1
+                            ? "One video couldn't be made smaller. It uploads at full size."
+                            : failed + " videos couldn't be made smaller. They upload at full size.", Toast.LENGTH_LONG).show();
+                    give.accept(result);
+                }
+            });
+            shrinker = sh;
+            shrinkFull = () -> give.accept(picked);
+            shrinkCancel = () -> give.accept(null);
+            shrinkBar.setIndeterminate(true);
+            shrinkText.setText("Checking your videos…");
+            shrinkView.setVisibility(View.VISIBLE);
+            new Thread(() -> {
+                int n = sh.plan();
+                ui.post(() -> {
+                    if (shrinker != sh) return;                    // tapped a button meanwhile
+                    if (n == 0) give.accept(picked);               // nothing above 1080p: upload as it is
+                    else sh.start();
+                });
+            }).start();
+        });
+    }
+
+    private View buildShrinkView() {
+        shrinkView = new LinearLayout(this);
+        shrinkView.setOrientation(LinearLayout.VERTICAL);
+        shrinkView.setGravity(Gravity.CENTER_HORIZONTAL);
+        shrinkView.setBackgroundColor(Color.parseColor("#050505"));
+        int pad = dp(28);
+        shrinkView.setPadding(pad, dp(96), pad, pad);
+        shrinkView.setClickable(true);
+        shrinkView.setVisibility(View.GONE);
+
+        TextView title = new TextView(this);
+        title.setText("Making your videos smaller for upload");
+        title.setTextSize(24);
+        title.setTextColor(Color.parseColor("#F5F5F2"));
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setGravity(Gravity.CENTER);
+        shrinkView.addView(title, new LinearLayout.LayoutParams(-1, -2));
+
+        shrinkBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        shrinkBar.setMax(100);
+        shrinkBar.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#D4FF3F")));
+        shrinkBar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#D4FF3F")));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(12));
+        bp.topMargin = dp(32);
+        shrinkView.addView(shrinkBar, bp);
+
+        shrinkText = new TextView(this);
+        shrinkText.setTextSize(16);
+        shrinkText.setTextColor(Color.parseColor("#A3A3A3"));
+        shrinkText.setLineSpacing(0, 1.25f);
+        LinearLayout.LayoutParams xp = new LinearLayout.LayoutParams(-1, -2);
+        xp.topMargin = dp(18);
+        shrinkView.addView(shrinkText, xp);
+
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-1, -2);
+        gap.topMargin = dp(20);
+        View spacer = new View(this);
+        shrinkView.addView(spacer, gap);
+        shrinkView.addView(button("Upload full size instead", false, v -> { if (shrinkFull != null) shrinkFull.run(); }));
+        shrinkView.addView(button("Cancel", false, v -> { if (shrinkCancel != null) shrinkCancel.run(); }));
+        return shrinkView;
     }
 
     // ---------- the "looking for your computer" screen ----------

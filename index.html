@@ -649,7 +649,7 @@ var DEFAULTS = {
   },
   repost: false, threshold: '2x', cooldown: '30 days', maxRe: '2',
   promo: false, teasers: '1', delay: 'Same day', cta: 'Full video on my YouTube, link in bio', smart: false,
-  theme: 'dark'
+  theme: 'dark', shrink: 'away'
 };
 var TABS = [['cut', 'Cutting'], ['look', 'Look'], ['text', 'Titles & text'], ['post', 'Posting'], ['grow', 'Growth'], ['app', 'App']];
 function slotText(t) {
@@ -791,7 +791,8 @@ class Component extends DCLogic {
   }
   componentDidMount() {
     var self = this;
-    window.caBusy = function () { return !!self.state.uploading; };  // the phone app asks before switching Wi-Fi/internet
+    window.caBusy = function () { return !!self.state.uploading; };
+    window.caShrink = function () { return self.state.set.shrink || 'away'; };  // the phone app: shrink videos above 1080p before upload?  // the phone app asks before switching Wi-Fi/internet
     var q0 = new URLSearchParams(location.search);
     if (q0.get('screen')) this.setState({ screen: q0.get('screen'), setTab: q0.get('tab') || 'cut' });
     try { window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', function () { self.applyTheme(self.state.set.theme); self.setState({}); }); } catch (e) {}
@@ -1250,6 +1251,9 @@ class Component extends DCLogic {
     }
     if (tab === 'app') return [
       { title: 'Appearance', rows: [seg('theme', 'Theme', '', [['dark', 'Dark'], ['light', 'Light'], ['auto', 'Match device']])] },
+      { title: 'Uploads from the phone', desc: 'The Android app can make videos sharper than 1080p (like 4K) smaller on the phone before sending them, so they upload several times faster. Your shorts and long-form videos come out at 1080p either way, so they look the same. Videos at 1080p or less and photos always go as they are.', rows: [
+        seg('shrink', 'Shrink videos to 1080p', { away: 'Only when the phone is away from home and uploads over the internet. At home the Wi-Fi is fast, so the original goes.', always: 'Every time, also on home Wi-Fi.', never: 'Always upload the original file.' }[st.shrink] || '', [['away', 'Away from home'], ['always', 'Always'], ['never', 'Never']])
+      ] },
       { title: 'Start over', rows: [
         { isButton: true, cls: 'inline wraps', label: 'Answer the setup questions again', desc: 'Your answers overwrite the matching settings.', buttonLabel: 'Open questions', press: function () { self.setState({ screen: 'onboard', ob: 0 }); } },
         { isButton: true, cls: 'inline wraps', label: 'Reset all settings', desc: 'Back to the defaults. Accounts and keys stay connected.', buttonLabel: 'Reset', press: function () { self.setSet(clone(DEFAULTS)); } }
